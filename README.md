@@ -4,6 +4,8 @@
 
 Flujo de ventas en tiempo real con Kafka y Kafka Streams. Valida y deduplica cada venta, agrega por tienda según la hora de la venta y sigue funcionando ante la caída de un broker o el reinicio del consumidor.
 
+> ⚠️ **Examen Transversal 2026:** el encargo nuevo ("Comercio reactivo con Kafka") pide una arquitectura distinta y más amplia que la de este repo (frontends con Entra ID, API Gateway, BFF, MS CRUD con PostgreSQL/Outbox, dos microservicios Kafka desplegables por separado y Docker Swarm en AWS). Antes de seguir, lee el **[análisis de brechas y plan de preparación](ANALISIS_EXAMEN_TRANSVERSAL_2026.md)**.
+
 ![Flujo de una venta](app/app/capturas/a02-flujo-simplificado.png)
 
 | Carpeta | Contenido |

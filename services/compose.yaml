@@ -1,0 +1,147 @@
+# Entorno LOCAL para probar el pipeline de dos microservicios (ms-validador -> ms-negocio) sobre Kafka real.
+# En AWS esto se reemplaza por: Kafka en 2 EC2 dedicadas + stack.yml de Docker Swarm (plan, paso 4).
+#
+#   docker compose -p dsy1107-split up -d --build
+#   docker compose -p dsy1107-split run --rm --no-deps --use-aliases -e PRODUCER_MODE=escenarios producer
+name: dsy1107-split
+
+x-broker: &broker
+  image: confluentinc/cp-kafka:7.6.14
+  restart: on-failure:10
+  depends_on:
+    zookeeper:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+    interval: 10s
+    timeout: 8s
+    retries: 12
+    start_period: 20s
+
+x-broker-env: &broker-env
+  KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 2
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 2
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 2
+  KAFKA_MIN_INSYNC_REPLICAS: 1
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+  KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+
+x-kafka-env: &kafka-env
+  KAFKA_BOOTSTRAP: kafka-1:9092,kafka-2:9092
+  RAW_TOPIC: ventas-raw
+  VALIDATED_TOPIC: ventas-validadas
+  PROCESSED_TOPIC: ventas-procesadas
+  AGG_TOPIC: ventas-agregadas
+  DLQ_TOPIC: ventas-raw-dlq
+  REJECTED_TOPIC: ventas-rechazadas
+  LATE_TOPIC: ventas-tardias
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.14
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "cub zk-ready localhost 2181 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  kafka-1:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_BROKER_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092
+    volumes:
+      - kafka-1-data:/var/lib/kafka/data
+
+  kafka-2:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_BROKER_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092
+    volumes:
+      - kafka-2-data:/var/lib/kafka/data
+
+  # Crea todos los topicos con RF=2 (nunca RF=3: solo hay 2 brokers). Idempotente (--if-not-exists).
+  # Justificacion de particiones y retencion: docs/contrato-eventos.md
+  topics:
+    image: confluentinc/cp-kafka:7.6.14
+    depends_on:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+    volumes:
+      - ./scripts/crear-topicos.sh:/scripts/crear-topicos.sh:ro
+    entrypoint: [/bin/bash, /scripts/crear-topicos.sh]
+    environment:
+      BOOTSTRAP: kafka-1:9092,kafka-2:9092
+
+  ms-validador:
+    image: dsy1107-ms-validador:local
+    build: ./ms-validador
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+    environment:
+      <<: *kafka-env
+      GROUP_ID: ms-validador
+      STREAMS_STATE_DIR: /var/lib/streams
+      JAVA_TOOL_OPTIONS: -javaagent:/opt/jmx/jmx_prometheus_javaagent.jar=9408:/opt/jmx/config.yml
+    volumes:
+      - validador-state:/var/lib/streams
+
+  ms-negocio:
+    image: dsy1107-ms-negocio:local
+    build: ./ms-negocio
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+    environment:
+      <<: *kafka-env
+      GROUP_ID: ms-negocio
+      STREAMS_STATE_DIR: /var/lib/streams
+      WINDOW_SECONDS: ${WINDOW_SECONDS:-60}
+      WINDOW_GRACE_SECONDS: ${WINDOW_GRACE_SECONDS:-30}
+      DEDUP_RETENTION_HOURS: ${DEDUP_RETENTION_HOURS:-24}
+      MAX_SALE_TOTAL_CLP: ${MAX_SALE_TOTAL_CLP:-10000000}
+      JAVA_TOOL_OPTIONS: -javaagent:/opt/jmx/jmx_prometheus_javaagent.jar=9407:/opt/jmx/config.yml
+    volumes:
+      - negocio-state:/var/lib/streams
+
+  # Generador de ventas heredado del laboratorio anterior (app/app). Solo publica en ventas-raw: el contrato de
+  # entrada no cambia. En la arquitectura final lo reemplaza el publicador del Outbox del MS CRUD.
+  producer:
+    image: dsy1107-ventas-app:local
+    build: ../app/app
+    profiles: [demo]
+    command: [java, -cp, /app/app.jar, cl.duoc.ventas.ProducerApp]
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+    environment:
+      <<: *kafka-env
+      PRODUCE_INTERVAL: ${PRODUCE_INTERVAL:-1.0}
+      PRODUCER_MAX_EVENTS: ${PRODUCER_MAX_EVENTS:-0}
+      CUSTOMER_POOL: ${CUSTOMER_POOL:-200}
+      PRODUCER_MODE: ${PRODUCER_MODE:-aleatorio}
+      SCENARIO_STORE: ${SCENARIO_STORE:-Tienda Escenarios}
+
+volumes:
+  zookeeper-data:
+  zookeeper-log:
+  kafka-1-data:
+  kafka-2-data:
+  validador-state:
+  negocio-state:
