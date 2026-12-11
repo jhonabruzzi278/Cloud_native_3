@@ -26,3 +26,12 @@ Estados: `Propuesta` (recomendación aplicada para no bloquear F1; el equipo la 
 | `channel` | `web` si la tienda es `online`, si no `presencial` | Igual que el generador anterior |
 | Tope de precio | `precio_clp` entre 1 y 20 000 000; `quantity` entre 1 y 100 | `ms-validador` exige `totalClp` de 32 bits: 100 × 20 000 000 < 2 147 483 647 |
 | `customerId` | Lo entrega el BFF en `X-Customer-Id` (claim `oid` del access token). El CRUD no es público | El CRUD no valida tokens; solo lo alcanza el BFF por la red `back-net` |
+
+## Decisiones de detalle tomadas al implementar F2
+
+| Tema | Valor | Por qué |
+| --- | --- | --- |
+| Quién ve el panel | **Pendiente.** Hoy basta `ventas.leer`: cualquier usuario con sesión ve las ventas confirmadas de todos, sin datos del cliente (ni `customerId` ni medio de pago) | Si el panel es solo para personal, agregar un *app role* de Entra (p. ej. `Panel.Leer`, claim `roles`) en F3.1a y exigirlo en el BFF y en la ruta de API Gateway |
+| Actuator del BFF | Puerto 8091, sin publicar | Swarm solo publica 8081 hacia el ALB interno; healthcheck y Alloy usan 8091 por la overlay |
+| Tokens de desarrollo | Perfil `dev-idp` de compose y `probar-bff-e2e.ps1` | Probar el BFF de punta a punta sin esperar D7. Nunca se despliega |
+| Metadatos RFC 9728 | `/.well-known/oauth-protected-resource` (Spring Security 7) con issuer y scopes reales | Spring lo publica por defecto y anunciaba tokens ligados a certificado, que no se usan |

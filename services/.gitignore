@@ -1,1 +1,3 @@
 target/
+# JWKS del proveedor de tokens de desarrollo (lo genera scripts/probar-bff-e2e.ps1; la clave privada no se guarda)
+.dev-idp/

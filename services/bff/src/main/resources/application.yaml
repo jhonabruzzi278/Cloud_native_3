@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: bff
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  # Unico puerto publicado del BFF (Swarm 8081 -> ALB interno). No expone Actuator.
+  port: ${PORT:8081}
+  shutdown: graceful
+
+management:
+  server:
+    # Actuator en otro puerto, sin publicar: solo lo alcanzan el healthcheck y Alloy por la red overlay.
+    port: ${MANAGEMENT_PORT:8091}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}
+
+bff:
+  jwt:
+    # Entra ID (tokens v2). El issuer y el JWKS salen del tenant: https://login.microsoftonline.com/<tenant>/v2.0
+    tenant-id: ${ENTRA_TENANT_ID:}
+    # Audiencia = client id (GUID) del registro de la API, no api://... (con accessTokenAcceptedVersion = 2).
+    audiencia: ${ENTRA_API_CLIENT_ID:}
+    # Solo para pruebas locales (proveedor de tokens de desarrollo). En AWS quedan vacios.
+    issuer: ${JWT_ISSUER:}
+    jwks-uri: ${JWT_JWKS_URI:}
+  crud:
+    url: ${CRUD_URL:http://localhost:8090}
+    connect-timeout: ${CRUD_CONNECT_TIMEOUT:2s}
+    read-timeout: ${CRUD_READ_TIMEOUT:5s}
+    # Intentos de un GET ante un fallo transitorio (conexion, timeout, 502/503/504). Los POST nunca se repiten.
+    intentos-get: ${CRUD_INTENTOS_GET:3}
+  # Origenes permitidos para llamar al BFF directo desde el navegador (desarrollo local). En AWS el CORS lo hace
+  # API Gateway y esto queda vacio.
+  cors-origins: ${BFF_CORS_ORIGINS:}

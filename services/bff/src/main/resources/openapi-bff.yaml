@@ -1,0 +1,323 @@
+openapi: 3.1.0
+info:
+  title: BFF de ventas
+  version: 1.0.0
+  description: |
+    Contrato de vistas para la SPA (carrito y panel). La SPA solo habla con API Gateway; API Gateway valida el access
+    token de Entra ID y reenvía por VPC Link al ALB interno y al BFF, que lo vuelve a verificar.
+
+    - La identidad del cliente sale del claim `oid` del access token. Ningún endpoint acepta un id de cliente.
+    - Un parámetro de consulta no previsto responde 400.
+    - Totales y estados los decide el MS CRUD con el pipeline Kafka; el BFF solo los presenta.
+    - Todas las respuestas llevan `X-Correlation-Id` (el recibido o uno nuevo). Los errores son `application/problem+json`.
+
+    Este archivo lo verifica `ContratoOpenApiTest`: cada ruta y método de aquí existe en el BFF y viceversa.
+servers:
+  - url: https://{api-id}.execute-api.{region}.amazonaws.com
+    description: API Gateway (HTTP API) en AWS
+    variables:
+      api-id: {default: api-id}
+      region: {default: us-east-1}
+  - url: http://localhost:8081
+    description: BFF local (docker compose, perfil bff)
+security:
+  - entra: []
+paths:
+  /bff/catalogo:
+    get:
+      summary: Tiendas y productos activos, agrupados por categoría
+      security: [{entra: [ventas.leer]}]
+      responses:
+        '200':
+          description: Catálogo
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Catalogo'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+  /bff/checkout:
+    post:
+      summary: Registra el carrito. Cada línea queda como una venta PENDING
+      description: |
+        202 no significa que la venta esté confirmada: el estado final llega después (consultar `seguimiento`).
+        Si la respuesta es 503 o no llega, repetir con la **misma** `Idempotency-Key`: si el CRUD alcanzó a
+        registrar la compra devuelve la misma orden con `repetida: true`. El BFF nunca repite un POST por su cuenta.
+      security: [{entra: [ventas.crear]}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Una por intento de compra (la SPA genera un UUID al confirmar el carrito)
+          schema: {type: string, pattern: '^[A-Za-z0-9._:-]{8,100}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutPedido'}
+      responses:
+        '202':
+          description: Compra registrada en PENDING
+          headers:
+            Location: {description: 'Ruta de seguimiento (/bff/ordenes/{ordenId})', schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Orden'}
+        '400': {$ref: '#/components/responses/Invalida'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422':
+          description: La Idempotency-Key ya se usó con otro carrito
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problema'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+  /bff/ordenes/{ordenId}:
+    get:
+      summary: Estado de una orden propia y de cada una de sus ventas
+      description: La SPA la consulta cada 3 s después del checkout hasta que `estado` deja de ser PENDING.
+      security: [{entra: [ventas.leer]}]
+      parameters:
+        - {name: ordenId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Orden
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Orden'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+  /bff/mis-ventas:
+    get:
+      summary: Ventas propias en cualquier estado ("mis compras"), las más nuevas primero
+      security: [{entra: [ventas.leer]}]
+      parameters:
+        - {name: pagina, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: tamano, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Página de ventas propias
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MisVentas'}
+        '400': {$ref: '#/components/responses/Invalida'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+  /bff/mis-ventas/{eventId}:
+    get:
+      summary: Una venta propia con su historial de estados
+      description: Una venta de otro cliente responde 404 (no se revela que existe).
+      security: [{entra: [ventas.leer]}]
+      parameters:
+        - {name: eventId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Venta e historial
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VentaDetalle'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+  /bff/panel/ventas:
+    get:
+      summary: Panel de ventas confirmadas (solo PROCESSED), por fecha de procesamiento descendente
+      description: No existe parámetro de estado. No incluye datos del cliente.
+      security: [{entra: [ventas.leer]}]
+      parameters:
+        - {name: pagina, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: tamano, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: tienda, in: query, description: Nombre exacto de la tienda, schema: {type: string, maxLength: 100}}
+        - {name: desde, in: query, description: 'procesadaEn >= desde (ISO 8601)', schema: {type: string, format: date-time}}
+        - {name: hasta, in: query, description: 'procesadaEn < hasta (ISO 8601)', schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Página del panel
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Panel'}
+        '400': {$ref: '#/components/responses/Invalida'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/SinPermiso'}
+        '503': {$ref: '#/components/responses/NoDisponible'}
+components:
+  securitySchemes:
+    entra:
+      type: oauth2
+      description: |
+        Access token v2 de Entra ID (Authorization Code + PKCE desde la SPA). Se verifican firma (JWKS del tenant),
+        `iss` = https://login.microsoftonline.com/{tenant}/v2.0, `aud` = client id de la API, `exp`/`nbf` y el scope
+        (claim `scp`). Un ID token no sirve: su `aud` es el client id de la SPA.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+          tokenUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+          scopes:
+            ventas.crear: Registrar compras (POST /bff/checkout)
+            ventas.leer: Ver catálogo, compras propias y panel
+  responses:
+    Invalida:
+      description: Validación (cuerpo, cabecera, cantidad fuera de 1..100, parámetro no permitido)
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problema'}}}
+    NoAutenticado:
+      description: Sin token, o token vencido, con firma, emisor o audiencia incorrectos
+      headers:
+        WWW-Authenticate: {schema: {type: string}, description: 'Bearer error="invalid_token", ...'}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problema'}}}
+    SinPermiso:
+      description: Token válido sin el scope de la operación, o sin claim oid
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problema'}}}
+    NoEncontrado:
+      description: No existe o no es del cliente (tienda, producto, orden o venta)
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problema'}}}
+    NoDisponible:
+      description: El MS CRUD no responde. Reintentar en unos segundos
+      headers:
+        Retry-After: {schema: {type: integer}, description: Segundos sugeridos}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problema'}}}
+  schemas:
+    Problema:
+      type: object
+      description: RFC 9457
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string, description: Mensaje legible para mostrar}
+        instance: {type: string}
+    Estado:
+      type: string
+      enum: [PENDING, PROCESSED, REJECTED, PARTIAL]
+      description: PARTIAL solo en órdenes (algunas líneas confirmadas y otras rechazadas)
+    Catalogo:
+      type: object
+      properties:
+        tiendas:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, example: paris-online}
+              nombre: {type: string, example: Paris Online}
+              formato: {type: string, enum: [tienda, online]}
+              ciudad: {type: string}
+        categorias:
+          type: array
+          items:
+            type: object
+            properties:
+              nombre: {type: string, example: ropa}
+              productos:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: integer, format: int64}
+                    nombre: {type: string}
+                    precioClp: {type: integer}
+    CheckoutPedido:
+      type: object
+      required: [tiendaId, medioPago, items]
+      properties:
+        tiendaId: {type: string, maxLength: 64, example: paris-online}
+        medioPago: {type: string, enum: [débito, crédito, efectivo]}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [productoId, cantidad]
+            properties:
+              productoId: {type: integer, format: int64}
+              cantidad: {type: integer, minimum: 1, maximum: 100}
+    Orden:
+      type: object
+      properties:
+        ordenId: {type: string, format: uuid}
+        estado: {$ref: '#/components/schemas/Estado'}
+        estadoTexto: {type: string, example: En proceso}
+        tiendaId: {type: string}
+        tienda: {type: string}
+        medioPago: {type: string}
+        creadaEn: {type: string, format: date-time}
+        totalClp: {type: integer, format: int64, description: Suma calculada por el CRUD con precios del catálogo}
+        repetida: {type: boolean, description: true si fue un reintento con la misma Idempotency-Key}
+        seguimiento: {type: string, example: /bff/ordenes/0c88d440-8553-4d8f-b209-5b75f928ebfb}
+        lineas:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId: {type: string, format: uuid}
+              producto: {type: string}
+              cantidad: {type: integer}
+              precioUnitarioClp: {type: integer}
+              totalClp: {type: integer, format: int64}
+              estado: {$ref: '#/components/schemas/Estado'}
+              estadoTexto: {type: string}
+              motivo: {type: [string, 'null'], example: MONTO_SOBRE_LIMITE}
+              motivoTexto: {type: [string, 'null'], example: El monto supera el máximo permitido por venta}
+    Venta:
+      type: object
+      properties:
+        eventId: {type: string, format: uuid}
+        ordenId: {type: string, format: uuid}
+        creadaEn: {type: string, format: date-time}
+        tienda: {type: string}
+        producto: {type: string}
+        cantidad: {type: integer}
+        totalClp: {type: integer, format: int64}
+        estado: {$ref: '#/components/schemas/Estado'}
+        estadoTexto: {type: string}
+        motivo: {type: [string, 'null']}
+        motivoTexto: {type: [string, 'null']}
+        procesadaEn: {type: [string, 'null'], format: date-time}
+    MisVentas:
+      type: object
+      properties:
+        ventas: {type: array, items: {$ref: '#/components/schemas/Venta'}}
+        pagina: {type: integer}
+        tamano: {type: integer}
+        total: {type: integer, format: int64}
+    VentaDetalle:
+      type: object
+      properties:
+        venta: {$ref: '#/components/schemas/Venta'}
+        historial:
+          type: array
+          items:
+            type: object
+            properties:
+              en: {type: string, format: date-time}
+              desde: {type: [string, 'null']}
+              hacia: {$ref: '#/components/schemas/Estado'}
+              origen: {type: string, example: Procesamiento de ventas}
+              motivo: {type: [string, 'null']}
+    Panel:
+      type: object
+      properties:
+        ventas:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId: {type: string, format: uuid}
+              procesadaEn: {type: string, format: date-time}
+              tienda: {type: string}
+              ciudad: {type: string}
+              canal: {type: string, enum: [web, presencial]}
+              categoria: {type: string}
+              producto: {type: string}
+              cantidad: {type: integer}
+              precioUnitarioClp: {type: integer}
+              totalClp: {type: integer, format: int64}
+              tardia: {type: boolean, description: Llegó fuera de la gracia de su ventana de 60 s}
+        pagina: {type: integer}
+        tamano: {type: integer}
+        total: {type: integer, format: int64}

@@ -2,6 +2,7 @@
 
 | Servicio | Responsabilidad | Entrada → salida | Pruebas |
 | --- | --- | --- | --- |
+| [bff](bff) | Contrato de vistas para la SPA. Vuelve a verificar el access token de Entra ID; `customerId` = claim `oid`. Sin Kafka ni BD. | `/bff/*` → API del CRUD | 38 |
 | [crud](crud) | Estado de cada venta en PostgreSQL. Checkout → `PENDING` + Outbox en una transacción; cierra la venta con los resultados. | `POST /api/ordenes` → `ventas-raw` · `ventas-procesadas` + `ventas-rechazadas` → `PROCESSED`/`REJECTED` | 12 + 18 IT |
 | [ms-validador](ms-validador) | Valida y normaliza el contrato de venta. Sin estado. | `ventas-raw` → `ventas-validadas` · `ventas-raw-dlq` + `ventas-rechazadas` | 8 |
 | [ms-negocio](ms-negocio) | Idempotencia por `eventId`, regla de monto, total final, `eventTime`/ventana/gracia. | `ventas-validadas` → `ventas-procesadas` · `ventas-agregadas` · `ventas-tardias` · DLQ/`ventas-rechazadas` | 7 |
@@ -35,6 +36,14 @@ docker compose -p dsy1107-split down -v
 
 El script del CRUD deja su salida, con las consultas SQL y las métricas, en
 [evidencias/02-crud-e2e.txt](evidencias/02-crud-e2e.txt). El API del CRUD queda en `http://localhost:8090/api/...`.
+
+El BFF va en el perfil `bff` porque necesita los datos de Entra ID. Su prueba de extremo a extremo levanta el BFF con
+un proveedor de tokens de desarrollo (perfil `dev-idp`) y deja la salida en
+[evidencias/04-bff-e2e.txt](evidencias/04-bff-e2e.txt):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\probar-bff-e2e.ps1
+```
 
 El modo `escenarios` publica la secuencia controlada (4 inválidos, 1 duplicado, 1 tardío dentro de gracia y 1 fuera).
 Resultado esperado y verificado, guardado en [evidencias/01-pipeline-dividido.txt](evidencias/01-pipeline-dividido.txt):

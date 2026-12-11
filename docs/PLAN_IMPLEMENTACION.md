@@ -21,11 +21,18 @@ EP5 (encargo) y EP6 (defensa).
 | --- | --- | --- |
 | F0 | D1, D2, D3, D5 y D8 **propuestas**; **faltan D4, D6, D7 y D9** (necesitan datos del equipo) | [decisiones.md](decisiones.md) |
 | F1 | **Hecha** (2026-12-11): CRUD-01 a CRUD-21 pasan | [services/crud](../services/crud/README.md) · [02-crud-e2e.txt](../services/evidencias/02-crud-e2e.txt) · [03-crud-pruebas.txt](../services/evidencias/03-crud-pruebas.txt) · [postgres.md](postgres.md) |
-| F2–F8 | Pendientes | — |
+| F2 | **Hecha** (2026-12-11): BFF-01 a BFF-06 pasan; BFF-07 se verifica en F5 | [services/bff](../services/bff/README.md) · [openapi-bff.yaml](../services/bff/src/main/resources/openapi-bff.yaml) · [04-bff-e2e.txt](../services/evidencias/04-bff-e2e.txt) · [05-bff-pruebas.txt](../services/evidencias/05-bff-pruebas.txt) |
+| F3–F8 | Pendientes. F3 y F5 esperan D4 y D7; F4 espera D6 | — |
 
 Diferencias con lo escrito abajo, decididas al implementar F1: tabla `tienda` (el validador exige `store`, `storeFormat`
 y `city`); la expiración cuenta desde la publicación en Kafka y no desde el checkout; CRUD-06 admite duplicados
 (*al menos una vez*); endpoints extra `GET /api/tiendas` y `GET /api/ventas` (mis compras) para el BFF.
+
+Diferencias decididas al implementar F2: el OpenAPI vive en `services/bff/src/main/resources/openapi-bff.yaml` (dentro
+del contexto de `docker build`, así `ContratoOpenApiTest` corre en cada build); endpoints `GET /bff/ordenes/{id}`
+(seguimiento tras el checkout) y `GET /bff/mis-ventas/{eventId}` (estado + historial); Actuator del BFF en un puerto
+aparte (8091) que no se publica; un proveedor de tokens de desarrollo (perfil `dev-idp`) para probar el BFF de punta a
+punta mientras D7 está pendiente.
 
 ## 1. Mapa de fases y dependencias
 
@@ -150,7 +157,7 @@ Ruta crítica: **F0 → F1 → F2 → F3 → F5 → F8**. F4 y F3.1 corren en pa
 
 | AC | Dado / Cuando / Entonces | Verificación |
 | --- | --- | --- |
-| BFF-01 | **Contrato propio.** Los DTO de vista no son los del CRUD (agregan o adaptan campos: p. ej. `mis-ventas` une estado e historial). Documentado en OpenAPI | `docs/openapi-bff.yaml` |
+| BFF-01 | **Contrato propio.** Los DTO de vista no son los del CRUD (agregan o adaptan campos: p. ej. `mis-ventas/{eventId}` une estado e historial). Documentado en OpenAPI | `services/bff/src/main/resources/openapi-bff.yaml` + `ContratoOpenApiTest` |
 | BFF-02 | **Sin dominio de ventas.** El BFF no calcula totales ni estados y **no depende de `kafka-clients`** | prueba de arquitectura (`ArchUnit`) + `mvn dependency:tree` |
 | BFF-03 | **Autorización contextual.** `customerId` sale del claim `oid` del **access token**, jamás del cuerpo o de la URL. Sin token → `401`; `aud` o `iss` incorrectos → `401`; sin scope `ventas.crear` en el checkout o sin `ventas.leer` en las consultas → `403` | `SeguridadBffTest` (matriz de 5 tokens) |
 | BFF-04 | **Aislamiento.** El cliente A no ve ventas del cliente B en `mis-ventas` | `MisVentasAislamientoTest` |
@@ -181,7 +188,7 @@ Ruta crítica: **F0 → F1 → F2 → F3 → F5 → F8**. F4 y F3.1 corren en pa
 | ID | Tarea | Tamaño |
 | --- | --- | :-: |
 | F3.2 | SPA con MSAL (*Authorization Code + PKCE*), rutas `/carrito` y `/panel`, guardia de ruta | M |
-| F3.3 | Catálogo, carrito, checkout y seguimiento del estado (polling cada 3 s a `mis-ventas`) | M |
+| F3.3 | Catálogo, carrito, checkout (genera una `Idempotency-Key` por compra y la repite si hay 503) y seguimiento del estado (polling cada 3 s a `GET /bff/ordenes/{id}`) | M |
 | F3.4 | Panel de ventas procesadas (paginado, filtros) | M |
 | F3.5 | Imagen `nginx` con *fallback* de SPA y `/config.js` en tiempo de ejecución (`tenantId`, `clientId`, `apiBase`; **sin secretos**) | S |
 | F3.6 | Página de diagnóstico que muestra claims clave (`aud`, `iss`, `scp`, `exp`) **sin mostrar el token completo** — sirve para la defensa | S |

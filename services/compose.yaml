@@ -161,6 +161,34 @@ services:
       - db_password
     ports:
       - "${CRUD_PORT:-8090}:8080"
+  # BFF (perfil bff): verifica el access token y llama al CRUD. Necesita ENTRA_TENANT_ID y ENTRA_API_CLIENT_ID en
+  # services/.env (decision D7), o el proveedor de tokens de desarrollo (perfil dev-idp, ver scripts/probar-bff-e2e.ps1).
+  #   docker compose -p dsy1107-split --profile bff up -d --build bff
+  bff:
+    image: dsy1107-bff:local
+    build: ./bff
+    profiles: [bff]
+    depends_on:
+      crud:
+        condition: service_healthy
+    environment:
+      CRUD_URL: http://crud:8080
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_API_CLIENT_ID: ${ENTRA_API_CLIENT_ID:-}
+      # Solo con el proveedor de desarrollo; vacios con Entra ID real.
+      JWT_ISSUER: ${JWT_ISSUER:-}
+      JWT_JWKS_URI: ${JWT_JWKS_URI:-}
+      # La SPA en desarrollo (Vite) llama al BFF directo; en AWS el CORS lo resuelve API Gateway.
+      BFF_CORS_ORIGINS: ${BFF_CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${BFF_PORT:-8081}:8081"
+  # Proveedor de tokens de DESARROLLO (perfil dev-idp): solo sirve un JWKS publico que genera el script de prueba
+  # del BFF. Nunca se despliega: en AWS el BFF verifica contra Entra ID.
+  idp-dev:
+    image: nginx:1.30-alpine
+    profiles: [dev-idp]
+    volumes:
+      - ./.dev-idp:/usr/share/nginx/html:ro
   # Generador de ventas heredado del laboratorio anterior (app/app). Solo publica en ventas-raw: el contrato de
   # entrada no cambia. En la arquitectura final lo reemplaza el publicador del Outbox del MS CRUD.
   producer:
