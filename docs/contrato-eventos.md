@@ -80,10 +80,15 @@ resolución.
 | — | Checkout aceptado | `PENDING` | MS CRUD: fila + registro Outbox en **una** transacción PostgreSQL |
 | `PENDING` | `ventas-procesadas` (`status=PROCESSED`) | `PROCESSED` | MS CRUD, consumidor idempotente por `eventId` |
 | `PENDING` | `ventas-rechazadas` | `REJECTED` | MS CRUD, consumidor idempotente por `eventId` |
-| `PENDING` | sin resolución tras un tiempo máximo | `REJECTED` (motivo `EXPIRADA`) | MS CRUD (cubre mensajes ilegibles sin `eventId`) |
+| `PENDING` | sin resolución `VENTA_EXPIRA_MIN` minutos después de **publicarse** en `ventas-raw` | `REJECTED` (motivo `EXPIRADA`, `stage` `CRUD`) | MS CRUD (cubre mensajes ilegibles sin `eventId`). Una venta que espera en el Outbox no expira |
 | `PROCESSED`, `REJECTED` | cualquier evento posterior | sin cambio | Estados **terminales**: se ignoran repeticiones y eventos contradictorios |
 
 El panel de ventas consulta `status = 'PROCESSED'` explícitamente en el CRUD; nunca lee tópicos.
+
+El MS CRUD consume `ventas-procesadas` y `ventas-rechazadas` con el grupo `ms-crud`, `isolation.level=read_committed`
+y confirma el offset después del commit en PostgreSQL. Publica en `ventas-raw` desde el Outbox con entrega **al menos
+una vez** (productor idempotente, `acks=all`): un reenvío lo descarta `ms-negocio` por `eventId`. Implementación:
+[services/crud](../services/crud/README.md).
 
 ## Garantías y límites
 

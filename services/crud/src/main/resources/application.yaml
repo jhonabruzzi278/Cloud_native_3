@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: ms-crud
+  config:
+    # Secretos de Swarm/Compose: el archivo /run/secrets/db_password se lee como la propiedad db_password.
+    import: optional:configtree:/run/secrets/
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ventas}
+    username: ${DB_USER:ventas}
+    # Sin valor en el repo: llega por el secreto montado o por DB_PASSWORD. Si falta, el arranque falla (VerificaSecretoBd).
+    password: ${db_password:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000
+      validation-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      # Publicador del Outbox: productor idempotente, la fila se marca publicada solo tras el ack de todas las ISR.
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        # Con Kafka caido el envio falla rapido (no bloquea el lote ni la transaccion de BD por 60 s).
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000
+        linger.ms: 5
+    consumer:
+      group-id: ${GROUP_ID:ms-crud}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      # Los procesadores escriben con exactly_once_v2: solo se leen transacciones confirmadas.
+      isolation-level: read_committed
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 100
+    listener:
+      # El offset se confirma despues de que el metodo del listener termina, es decir, despues del commit de BD.
+      ack-mode: record
+      auto-startup: ${CONSUMIDORES_HABILITADOS:true}
+      missing-topics-fatal: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # Lista para recibir trafico solo si PostgreSQL responde. Kafka no cuenta: con Kafka caido el checkout
+        # sigue aceptando ventas (quedan en el Outbox).
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      # JSON con los campos del MDC (correlationId, eventId) para buscarlos en Loki.
+      console: ${LOG_FORMAT:logstash}
+
+ventas:
+  topicos:
+    raw: ${RAW_TOPIC:ventas-raw}
+    procesadas: ${PROCESSED_TOPIC:ventas-procesadas}
+    rechazadas: ${REJECTED_TOPIC:ventas-rechazadas}
+  outbox:
+    habilitado: ${OUTBOX_HABILITADO:true}
+    intervalo-ms: ${OUTBOX_INTERVALO_MS:500}
+    lote: ${OUTBOX_LOTE:100}
+    backoff-max-ms: ${OUTBOX_BACKOFF_MAX_MS:10000}
+  expiracion:
+    habilitada: ${EXPIRACION_HABILITADA:true}
+    minutos: ${VENTA_EXPIRA_MIN:15}
+    intervalo-ms: ${EXPIRACION_INTERVALO_MS:60000}

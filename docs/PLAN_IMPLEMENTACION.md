@@ -15,6 +15,18 @@ EP5 (encargo) y EP6 (defensa).
   **C** infraestructura y Swarm (F4, F5, F6). **F8 es de los tres.** Cada AC lo revisa alguien distinto de quien lo
   construyó: en la defensa cada integrante debe poder explicar *todo*, no solo su parte.
 
+## Avance
+
+| Fase | Estado | Evidencia |
+| --- | --- | --- |
+| F0 | D1, D2, D3, D5 y D8 **propuestas**; **faltan D4, D6, D7 y D9** (necesitan datos del equipo) | [decisiones.md](decisiones.md) |
+| F1 | **Hecha** (2026-12-11): CRUD-01 a CRUD-21 pasan | [services/crud](../services/crud/README.md) · [02-crud-e2e.txt](../services/evidencias/02-crud-e2e.txt) · [03-crud-pruebas.txt](../services/evidencias/03-crud-pruebas.txt) · [postgres.md](postgres.md) |
+| F2–F8 | Pendientes | — |
+
+Diferencias con lo escrito abajo, decididas al implementar F1: tabla `tienda` (el validador exige `store`, `storeFormat`
+y `city`); la expiración cuenta desde la publicación en Kafka y no desde el checkout; CRUD-06 admite duplicados
+(*al menos una vez*); endpoints extra `GET /api/tiendas` y `GET /api/ventas` (mis compras) para el BFF.
+
 ## 1. Mapa de fases y dependencias
 
 ```
@@ -45,7 +57,7 @@ Ruta crítica: **F0 → F1 → F2 → F3 → F5 → F8**. F4 y F3.1 corren en pa
 
 | ID | Decisión | Recomendación | Si no se decide |
 | --- | --- | --- | --- |
-| D1 | Stack de CRUD y BFF | Spring Boot 3 + Java 21 (mismo JDK que los procesadores) | — |
+| D1 | Stack de CRUD y BFF | **Spring Boot 4.2** + Java 21 (mismo JDK que los procesadores). La línea 3.x ya no tiene soporte OSS: 3.5 terminó el 30-06-2026; 4.2 lo tiene hasta el 31-12-2027 ([endoflife.date](https://endoflife.date/spring-boot)) | — |
 | D2 | Qué es una "orden" | **Una venta por línea del carrito**: el contrato `Sale` v1 tiene un solo producto. El carrito se agrupa con `ordenId` solo en PostgreSQL | Habría que versionar `Sale` a v2 con ítems y tocar ambos procesadores |
 | D3 | Frontend | **Una SPA** (React + Vite + `@azure/msal-browser`) con dos rutas: `/carrito` y `/panel` | — |
 | D4 | HTTPS para el redirect URI de Entra ID | Entra solo admite `http://` para `localhost`. El ALB de la demo es HTTP. Recomendado: **CloudFront con su dominio `*.cloudfront.net` delante del ALB** (HTTPS sin comprar dominio). Alternativas: dominio + ACM + Route 53 Alias, o demo con la SPA en `http://localhost` contra API Gateway | El login no funciona en el ALB |
@@ -68,8 +80,9 @@ Ruta crítica: **F0 → F1 → F2 → F3 → F5 → F8**. F4 y F3.1 corren en pa
 
 | Tabla | Columnas clave | Reglas |
 | --- | --- | --- |
-| `producto` | `id`, `nombre`, `categoria`, `precio_clp` (int > 0), `activo` | Catálogo sembrado en `V2` (≥ 8 productos, uno caro para provocar el rechazo por monto) |
-| `orden` | `id` (uuid), `customer_id`, `store`, `channel`, `payment_method`, `idempotency_key`, `created_at` | `UNIQUE (customer_id, idempotency_key)` |
+| `producto` | `id`, `nombre`, `categoria`, `precio_clp` (int, 1..20 000 000), `activo` | Catálogo sembrado en `V2` (≥ 8 productos, uno caro para provocar el rechazo por monto). El tope de precio con `quantity` ≤ 100 mantiene `totalClp` dentro de 32 bits, que es lo que acepta `ms-validador` |
+| `tienda` | `id` (texto), `nombre`, `formato`, `ciudad`, `activa` | Sembrada en `V2` con las tiendas del generador anterior. `ms-validador` exige `store`, `storeFormat` y `city` no vacíos, así que salen de aquí y no del cliente; `channel` = `web` si el formato es `online`, si no `presencial` |
+| `orden` | `id` (uuid), `customer_id`, `tienda_id`, `channel`, `payment_method`, `idempotency_key`, `created_at` | `UNIQUE (customer_id, idempotency_key)` |
 | `venta` | `event_id` (uuid, PK), `orden_id`, `customer_id`, campos de `Sale` v1, `total_clp` (bigint), `status`, `reason`, `stage`, `late`, `processed_at`, `created_at`, `updated_at` | `CHECK status IN ('PENDING','PROCESSED','REJECTED')`; **trigger** que impide salir de un estado terminal |
 | `venta_transicion` | `event_id`, `desde`, `hacia`, `fuente` (`CHECKOUT`, `ventas-procesadas`, `ventas-rechazadas`, `EXPIRACION`), `topic`, `partition`, `offset`, `at` | Auditoría: es la traza request → topics → fila |
 | `outbox` | `id` (bigserial), `event_id`, `topic`, `key`, `payload` (jsonb), `created_at`, `published_at`, `attempts`, `last_error` | Índice parcial sobre `published_at IS NULL` |
@@ -100,21 +113,21 @@ Ruta crítica: **F0 → F1 → F2 → F3 → F5 → F8**. F4 y F3.1 corren en pa
 | CRUD-03 | **Precio autoritativo.** El cliente envía `unitPriceClp`/`totalClp` falsos → se ignoran; `total_clp = quantity × precio del catálogo`. Producto inexistente o inactivo → `404`; `quantity` fuera de 1..100 → `400`; en todos los errores no se escribe nada | `CheckoutValidacionIT` |
 | CRUD-04 | **Reintento del cliente.** Mismo `Idempotency-Key` + mismo `customer_id` dos veces → misma respuesta (mismos `eventId`), sin filas nuevas | `CheckoutIdempotenteIT` |
 | CRUD-05 | **Publicación.** Con Kafka arriba, cada fila de `outbox` pasa a `published_at` ≤ 5 s; el mensaje está en `ventas-raw` con clave `customerId` y **lo acepta `ms-validador` real** (no cae en la DLQ) | `OutboxPublicaIT` + CRUD-20 |
-| CRUD-06 | **Kafka caído no pierde ventas.** Con los brokers detenidos `POST` sigue devolviendo `202`; el gauge `outbox_pendientes` sube; al volver Kafka se publican todas **en orden de `id`**, y `#mensajes en el tópico == #filas de outbox` | `OutboxKafkaCaidoIT` + paso manual en CRUD-20 |
-| CRUD-07 | **Caída entre enviar y marcar** (`kill -9` del CRUD): la fila se reenvía (entrega *al menos una vez*, puede haber 2 mensajes) pero el sistema entero **no sobrecuenta**: una sola venta en `ventas-procesadas`, `venta` `PROCESSED` una vez y `EVENTO_DUPLICADO` en la DLQ | `docs/evidencias`: script `probar-reintento-outbox` |
+| CRUD-06 | **Kafka caído no pierde ventas.** Con los brokers sin responder `POST` sigue devolviendo `202`; el gauge `outbox_pendientes` sube; al volver Kafka se publican todas y el orden de primera aparición en el tópico es el orden de `id` del Outbox. Puede haber duplicados: si el envío vence por tiempo con el broker colgado, el broker igual escribe la petición al reanudarse y el Outbox la reenvía (medido: 6 duplicados de 6 filas). Los absorbe `ms-negocio` como en CRUD-07 | `OutboxKafkaCaidoIT` |
+| CRUD-07 | **Caída entre enviar y marcar** (`kill -9` del CRUD): la fila se reenvía (entrega *al menos una vez*, puede haber 2 mensajes) pero el sistema entero **no sobrecuenta**: una sola venta en `ventas-procesadas`, `venta` `PROCESSED` una vez y `EVENTO_DUPLICADO` en la DLQ | paso (f) de `services/scripts/probar-crud-e2e.ps1` → `services/evidencias/02-crud-e2e.txt` |
 | CRUD-08 | **Concurrencia.** 2 instancias del publicador sobre 1 000 filas → cada fila se publica **exactamente una vez** (por `SKIP LOCKED`) | `OutboxConcurrenciaIT` |
 | CRUD-09 | **`ventas-procesadas`.** `ProcessedSale` de una venta `PENDING` → `PROCESSED`, con `processed_at`, `total_clp`, `late`; se registra la transición con topic/partición/offset; el offset se confirma **después** de la transacción | `ConsumidorProcesadasIT` |
 | CRUD-10 | **Idempotencia y terminales.** Reentregar el mismo mensaje → 0 cambios; `ProcessedSale` sobre una venta `REJECTED`, o `RejectionEvent` sobre una `PROCESSED` → ignorados con `WARN` y contador `eventos_ignorados_total{motivo}` | `TransicionesTerminalesIT` |
 | CRUD-11 | **`ventas-rechazadas`.** Con `eventId` → `REJECTED` con `reason` y `stage` (`VALIDACION`/`NEGOCIO`); con `eventId` nulo → no falla, suma `rechazos_sin_eventid_total`; `eventId` desconocido → se ignora sin detener el consumidor | `ConsumidorRechazadasIT` |
 | CRUD-12 | **Transacciones de Kafka.** Los procesadores usan `exactly_once_v2`: los consumidores usan `isolation.level=read_committed`. Un mensaje de una transacción **abortada** no cambia ningún estado | `ReadCommittedIT` (productor transaccional que aborta) |
-| CRUD-13 | **Expiración.** `PENDING` más antigua que `VENTA_EXPIRA_MIN` (defecto 15) → `REJECTED` con `reason=EXPIRADA`, `stage=CRUD`; no toca estados terminales. Si después llega su `ProcessedSale` → se ignora con `WARN` y `resultado_tras_expirar_total` (límite documentado) | `ExpiracionIT` |
+| CRUD-13 | **Expiración.** `PENDING` publicada en Kafka hace más de `VENTA_EXPIRA_MIN` (defecto 15) → `REJECTED` con `reason=EXPIRADA`, `stage=CRUD`; no toca estados terminales ni ventas que siguen en el Outbox. Si después llega su `ProcessedSale` → se ignora con `WARN` y `resultado_tras_expirar_total` (límite documentado) | `ExpiracionIT` |
 | CRUD-14 | **Panel solo PROCESSED.** Con filas `PENDING`, `PROCESSED` y `REJECTED` mezcladas, `GET /api/ventas/procesadas` devuelve **solo** `PROCESSED`, ordenadas por `processed_at` desc, paginadas (`size` ≤ 100), con filtros `store`, `from`, `to`. No existe parámetro `status`: si se envía → `400` | `PanelSoloProcesadasIT` |
 | CRUD-15 | **Estado propio.** `GET /api/ventas/{eventId}` devuelve cualquier estado con su historial; con otro `X-Customer-Id` → `404` (no revela que existe) | `EstadoPropioIT` |
 | CRUD-16 | **Defensa en profundidad.** Un `UPDATE` manual `PROCESSED → PENDING` falla por el trigger | `TriggerTerminalIT` |
 | CRUD-17 | **Secretos.** Ninguna credencial en el repo. La contraseña de BD llega por variable o por archivo montado (`spring.config.import=configtree:/run/secrets/`); sin ella el arranque falla con un mensaje claro | `grep` de secretos limpio + `ArranqueSinSecretoIT` |
 | CRUD-18 | **Salud y métricas.** `/actuator/health/readiness` pasa a `DOWN` si PostgreSQL no responde; `/actuator/prometheus` expone `ventas_creadas_total`, `outbox_pendientes`, `outbox_publicados_total`, `ventas_transicion_total{hacia}`, `eventos_ignorados_total`; los logs son JSON con `eventId` | `ActuatorIT` |
 | CRUD-19 | **Build.** `docker build` ejecuta las pruebas unitarias; las `*IT` (necesitan Docker) corren con `mvn verify -Pit` y están documentadas; todas verdes | `services/crud/README.md` + salida guardada |
-| CRUD-20 | **Extremo a extremo.** Con el pipeline local arriba: (a) carrito normal → `PENDING` y **no** aparece en el panel; (b) ≤ 15 s después `PROCESSED`, aparece, `total_clp` correcto; (c) producto caro × cantidad > `MAX_SALE_TOTAL_CLP` → `REJECTED` por `MONTO_SOBRE_LIMITE` y no aparece; (d) se inyecta en `ventas-raw` un mensaje inválido con el `eventId` de una venta `PENDING` → `REJECTED` por `VALIDACION`; (e) el mismo `eventId` reenviado → una sola `PROCESSED` | `scripts/probar-crud-e2e.ps1` → `services/evidencias/02-crud-e2e.txt` con las consultas SQL |
+| CRUD-20 | **Extremo a extremo.** Con el pipeline local arriba: (a) carrito normal → `PENDING` y **no** aparece en el panel; (b) ≤ 15 s después `PROCESSED`, aparece, `total_clp` correcto; (c) producto caro × cantidad > `MAX_SALE_TOTAL_CLP` → `REJECTED` por `MONTO_SOBRE_LIMITE` y no aparece; (d) se inyecta en `ventas-raw` un mensaje inválido con el `eventId` de una venta `PENDING` → `REJECTED` por `VALIDACION`; (e) el mismo `eventId` reenviado → una sola `PROCESSED` | `services/scripts/probar-crud-e2e.ps1` → `services/evidencias/02-crud-e2e.txt` con las consultas SQL |
 | CRUD-21 | **Documentación de BD.** `docs/postgres.md` explica acceso (en AWS: *port forwarding* por SSM, nunca público), backup (copias automáticas de RDS 7 días + *snapshot* manual) y restauración (a un punto en el tiempo, a una instancia nueva) | archivo versionado |
 
 **Riesgos F1:** (1) Testcontainers necesita el socket de Docker: no corre dentro de `docker build`, por eso el perfil `it`.
@@ -199,7 +212,7 @@ al terminar cada sesión (INF-10).
 | F4.2 | **Red de 3 capas**: 2 públicas, 2 privadas de aplicación, 2 de datos (**sin ruta por defecto**), en 2 AZ, con tablas de rutas separadas | M |
 | F4.3 | Grupos de seguridad según la matriz de abajo | M |
 | F4.4 | RDS PostgreSQL 16 privado, *subnet group* de datos, cifrado, backups 7 días, credencial en Secrets Manager | M |
-| F4.5 | 2 EC2 de Kafka (AZ distintas): `kafka-01` con ZooKeeper + broker 1, `kafka-02` con broker 2; EBS cifrado persistente; `crear-topicos.sh` | L |
+| F4.5 | 2 EC2 de Kafka (AZ distintas): `kafka-01` con ZooKeeper + broker 1, `kafka-02` con broker 2; EBS cifrado persistente; `crear-topicos.sh`. **Misma configuración de broker que `services/compose.yaml`**: `offsets.topic.replication.factor=2`, `transaction.state.log.replication.factor=2`, `transaction.state.log.min.isr=1`, `default.replication.factor=2`, `min.insync.replicas=1`, `auto.create.topics.enable=false` | L |
 | F4.6 | EC2 de monitoreo (Prometheus, Grafana, Loki) reutilizando `monitoring/monitoring`, accesible solo por SSM | M |
 | F4.7 | Outputs y script de verificación de red | S |
 
@@ -224,7 +237,7 @@ al terminar cada sesión (INF-10).
 | INF-02 | **Salida de las privadas.** Un nodo privado hace `docker pull` y `yum` vía NAT; el tráfico a S3 usa el *endpoint* gateway; la elección y su costo están explicados | `infra/README.md` + prueba desde SSM |
 | INF-03 | **Mínimo acceso.** Ninguna regla con `0.0.0.0/0` en 9092, 2181, 5432, 2377, 7946, 4789 ni 22. Las reglas coinciden con la matriz | `verificar-sg.ps1` (falla si hay una de más) |
 | INF-04 | **RDS aislado.** `PubliclyAccessible=false`, `StorageEncrypted=true`, `BackupRetentionPeriod=7`, subred de datos, credencial en Secrets Manager. Desde Internet no hay ruta; desde un nodo Swarm `psql` conecta | `describe-db-instances` + prueba |
-| INF-05 | **Kafka en 2 EC2.** Los brokers están en AZ distintas y privados; `kafka-topics --describe` muestra **RF=2 e ISR `1,2`** en todos los tópicos de `docs/contrato-eventos.md`; los datos sobreviven al reinicio de la instancia | salida guardada en `infra/evidencias/kafka-topicos.txt` |
+| INF-05 | **Kafka en 2 EC2.** Los brokers están en AZ distintas y privados; `kafka-topics --describe` muestra **RF=2 e ISR `1,2`** en todos los tópicos de `docs/contrato-eventos.md` **y en `__consumer_offsets` y `__transaction_state`**; los datos sobreviven al reinicio de la instancia. Con los valores por defecto de Kafka (3, 2, 3) un clúster de 2 brokers no crea esos tópicos internos: los procesadores (`exactly_once_v2`) no inician transacciones y con `min.isr=2` EV-02 los detiene | salida guardada en `infra/evidencias/kafka-topicos.txt` + `kafka-configs --describe` de ambos brokers |
 | INF-06 | **SSM sin SSH.** `aws ssm start-session --target <id>` abre una sesión en cada EC2; ningún SG tiene el puerto 22 | captura + `verificar-sg.ps1` |
 | INF-07 | **DNS.** `terraform output -raw frontend_url` entrega el DNS nativo del ALB (o el dominio de CloudFront si D4); no se usa nip.io ni se fijan IP del ALB | output + explicación en el README |
 | INF-08 | **IaC limpia.** `terraform fmt -check` y `validate` pasan; `plan` sin errores en cuenta limpia; `destroy` no deja recursos huérfanos; `*.tfstate`, `*.tfvars` y planes en `.gitignore` | CI local + captura de `destroy` |
@@ -250,13 +263,13 @@ al terminar cada sesión (INF-10).
 | --- | --- | --- |
 | SW-01 | **Bootstrap seguro.** Manager hace `swarm init`; el worker obtiene IP y token desde **Parameter Store `SecureString`**. El token **no** aparece en Git, user-data ni logs | `grep` + revisión del `user-data` |
 | SW-02 | **Imágenes.** Las 5 imágenes están en ECR con etiqueta = hash; un nodo privado las descarga | `aws ecr list-images` |
-| SW-03 | **Stack completo.** `docker stack deploy --with-registry-auth -c stack.yml examen` y `docker stack services examen` muestran **todas las réplicas N/N**. Cada servicio tiene `healthcheck`, límites y reservas de CPU/memoria, `update_config: start-first`, `rollback_config` y `restart_policy`. **Sin `build:`** | `infra/evidencias/stack-services.txt` |
+| SW-03 | **Stack completo.** `docker stack deploy --with-registry-auth -c stack.yml examen` y `docker stack services examen` muestran **todas las réplicas N/N**. Cada servicio tiene `healthcheck`, límites y reservas de CPU/memoria, `update_config`, `rollback_config` y `restart_policy`. `start-first` en front, bff y crud; **`stop-first` en los procesadores** (o volumen por réplica `negocio-state-{{.Task.Slot}}`, o sin volumen y restaurar del *changelog*): Kafka Streams bloquea su directorio de estado y una segunda tarea sobre el mismo volumen del nodo falla al arrancar. **Sin `build:`** | `infra/evidencias/stack-services.txt` |
 | SW-04 | **Puertos publicados mínimos.** Solo `front` (8080) y `bff` (8081) publican puertos; CRUD, procesadores, Kafka y BD **no** | `docker service inspect` por servicio |
 | SW-05 | **Ubicación de tareas.** El manager queda en `Drain`; las tareas corren en workers (`node.role == worker`); `docker service ps` muestra la distribución | `stack-ps.txt` |
 | SW-06 | **Límites explicados.** `docs/swarm-limites.md`: un solo manager es un punto único de falla (y por qué 2 managers **no** dan tolerancia), qué haría falta (3 o 5 managers), volúmenes locales no se replican, escalar procesadores no aumenta brokers ni RF | archivo versionado |
 | SW-07 | **Estado de los procesadores.** Si una tarea de `ms-negocio` se mueve de nodo, restaura su estado desde el *changelog* y el lag vuelve a 0 | `docker service update --force` + log `restauracion terminada` |
 | GW-01 | **Ruta privada.** API Gateway → VPC Link → ALB interno → BFF. `curl` al DNS del ALB interno desde fuera de la VPC no responde | prueba + captura |
-| GW-02 | **Authorizer.** *Issuer* `https://login.microsoftonline.com/<tenant>/v2.0`, `audience` = client id de la API; rutas `POST /bff/checkout` exige `ventas.crear`, los `GET` exigen `ventas.leer` | `terraform show` |
+| GW-02 | **Authorizer.** *Issuer* `https://login.microsoftonline.com/<tenant>/v2.0`, `audience` = client id de la API; rutas `POST /bff/checkout` exige `ventas.crear`, los `GET` exigen `ventas.leer`. Los scopes de la ruta se escriben **sin** prefijo (`ventas.crear`, como viene en `scp`), no `api://<id>/ventas.crear` como los pide la SPA; con prefijo todo da 403 ([AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html)) | `terraform show` |
 | GW-03 | **Casos de token** (con `curl`): sin token → **401**; token expirado → **401**; `aud` equivocado → **401**; válido **sin scope** → **403**; válido con scope → **200** y el BFF registra los claims | `infra/evidencias/gateway-tokens.txt` |
 | GW-04 | **CORS y límites.** CORS solo para el origen de la SPA; *throttling* básico; *access logs* a CloudWatch | `terraform show` |
 | GW-05 | **Cadena de SG.** El ALB interno solo acepta tráfico del SG del VPC Link; el BFF solo del ALB interno | `verificar-sg.ps1` |
@@ -270,8 +283,8 @@ requisito. **Dependencias:** F4, F5.
 
 | ID | Tarea | Tamaño |
 | --- | --- | :-: |
-| F6.1 | *Lifecycle hook* `EC2_INSTANCE_LAUNCHING` (heartbeat 10 min) y script que, tras `docker swarm join` y comprobar el nodo `Ready`, llama `complete-lifecycle-action` (`CONTINUE`; `ABANDON` si falla) | M |
-| F6.2 | Hook de terminación: poner el nodo en `Drain`, esperar la reprogramación y completar | M |
+| F6.1 | *Lifecycle hook* `EC2_INSTANCE_LAUNCHING` (heartbeat 10 min). El worker, tras `docker swarm join`, comprueba `docker info --format '{{.Swarm.LocalNodeState}}'` = `active` (el estado `Ready` de `docker node ls` solo se ve desde el manager) y llama `complete-lifecycle-action` (`CONTINUE`; `ABANDON` si falla) | M |
+| F6.2 | Hook `EC2_INSTANCE_TERMINATING`: regla de **EventBridge** (`EC2 Instance-terminate Lifecycle Action`) → **SSM Run Command en el manager**, porque `drain` solo se ejecuta ahí: `docker node update --availability drain`, esperar que no queden tareas en el nodo, `complete-lifecycle-action` y `docker node rm` (si no, el nodo queda `Down` en la lista) | M |
 | F6.3 | Política de escalado (CPU 50 % del lab o métrica de lag en CloudWatch) con *warm-up* y *cooldown* | S |
 | F6.4 | IAM de mínimo privilegio para los workers | S |
 
@@ -281,7 +294,7 @@ requisito. **Dependencias:** F4, F5.
 | ASG-02 | **Scale-out.** `set-desired-capacity 2` → `docker node ls` muestra 3 nodos `Ready`; antes/después de `docker service ps` guardados. Se documenta que **Swarm no rebalancea solo** las tareas existentes: se fuerza con `docker service update --force` o `docker service scale` | `infra/evidencias/scaleout-{antes,despues}.txt` |
 | ASG-03 | **Scale-in sin caída.** Bajar la capacidad drena el nodo; las tareas se reprograman; ningún servicio queda en 0 réplicas y un `curl` en bucle al frontend no ve errores | `curl-bucle.txt` |
 | ASG-04 | **Sin oscilación.** Política con *warm-up* (300 s) y *cooldown* definidos | `terraform show` |
-| ASG-05 | **Mínimo privilegio.** El rol de worker solo puede leer el parámetro del token, hacer *pull* de ECR y completar el hook | revisión de la política IAM |
+| ASG-05 | **Mínimo privilegio.** El rol de worker solo puede leer el parámetro del token, hacer *pull* de ECR y completar el hook de lanzamiento. El rol del manager agrega `autoscaling:CompleteLifecycleAction` para el de terminación; la regla de EventBridge usa un rol con solo `ssm:SendCommand` sobre el manager y el documento | revisión de las políticas IAM |
 
 ---
 

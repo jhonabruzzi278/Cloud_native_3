@@ -1,7 +1,8 @@
-# Servicios · pipeline Kafka dividido en dos microservicios
+# Servicios · MS CRUD y pipeline Kafka dividido en dos microservicios
 
 | Servicio | Responsabilidad | Entrada → salida | Pruebas |
 | --- | --- | --- | --- |
+| [crud](crud) | Estado de cada venta en PostgreSQL. Checkout → `PENDING` + Outbox en una transacción; cierra la venta con los resultados. | `POST /api/ordenes` → `ventas-raw` · `ventas-procesadas` + `ventas-rechazadas` → `PROCESSED`/`REJECTED` | 12 + 18 IT |
 | [ms-validador](ms-validador) | Valida y normaliza el contrato de venta. Sin estado. | `ventas-raw` → `ventas-validadas` · `ventas-raw-dlq` + `ventas-rechazadas` | 8 |
 | [ms-negocio](ms-negocio) | Idempotencia por `eventId`, regla de monto, total final, `eventTime`/ventana/gracia. | `ventas-validadas` → `ventas-procesadas` · `ventas-agregadas` · `ventas-tardias` · DLQ/`ventas-rechazadas` | 7 |
 
@@ -15,15 +16,25 @@ docker run --rm -v "${PWD}/ms-validador:/src" -v m2cache:/root/.m2 -w /src maven
 docker run --rm -v "${PWD}/ms-negocio:/src" -v m2cache:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn -B -ntp test
 ```
 
-## Probar de punta a punta (Kafka real: 2 brokers + ZooKeeper)
+Las pruebas de integración del CRUD (Testcontainers) se corren aparte: ver [crud/README.md](crud/README.md#pruebas).
 
-Desde esta carpeta. `up --build` solo construye cada imagen si pasan sus pruebas.
+## Probar de punta a punta (Kafka real: 2 brokers + ZooKeeper, PostgreSQL 16)
+
+Desde esta carpeta. `up --build` solo construye cada imagen si pasan sus pruebas. La contraseña de PostgreSQL va en
+`services/.env`, que no se versiona; el CRUD y PostgreSQL la reciben como secreto en `/run/secrets/db_password`.
 
 ```powershell
+Copy-Item .env.example .env          # y cambie DB_PASSWORD
 docker compose -p dsy1107-split up -d --build
+# Recorrido completo del CRUD con el pipeline real (CRUD-07 y CRUD-20):
+powershell -ExecutionPolicy Bypass -File scripts\probar-crud-e2e.ps1
+# Escenarios controlados del pipeline (generador del laboratorio anterior):
 docker compose -p dsy1107-split run --rm --no-deps --use-aliases -e PRODUCER_MODE=escenarios producer
 docker compose -p dsy1107-split down -v
 ```
+
+El script del CRUD deja su salida, con las consultas SQL y las métricas, en
+[evidencias/02-crud-e2e.txt](evidencias/02-crud-e2e.txt). El API del CRUD queda en `http://localhost:8090/api/...`.
 
 El modo `escenarios` publica la secuencia controlada (4 inválidos, 1 duplicado, 1 tardío dentro de gracia y 1 fuera).
 Resultado esperado y verificado, guardado en [evidencias/01-pipeline-dividido.txt](evidencias/01-pipeline-dividido.txt):
@@ -51,7 +62,9 @@ Lag de ambos grupos (`ms-validador`, `ms-negocio`): 0.
 
 ## Qué falta para cerrar el pipeline (pasos siguientes del plan)
 
-- El generador `producer` es el del laboratorio anterior (`app/app`); lo reemplaza el publicador Outbox del MS CRUD.
-- Métricas propias (contadores de procesados/rechazados/duplicados y latencia): hoy solo están las de JMX de Kafka/Streams.
+- El generador `producer` (`app/app`) queda solo para los escenarios controlados; las ventas reales entran por el
+  Outbox del CRUD.
+- Métricas propias de `ms-validador` y `ms-negocio` (procesados/rechazados/duplicados y latencia): hoy solo están las
+  de JMX de Kafka/Streams. El CRUD ya expone las suyas.
 - `stack.yml` de Swarm e imágenes en ECR; este `compose.yaml` es solo el entorno local.
 - `app/app` (servicio único) queda como referencia del laboratorio anterior; no se despliega en la arquitectura 2026.

@@ -1,6 +1,7 @@
-# Entorno LOCAL para probar el pipeline de dos microservicios (ms-validador -> ms-negocio) sobre Kafka real.
-# En AWS esto se reemplaza por: Kafka en 2 EC2 dedicadas + stack.yml de Docker Swarm (plan, paso 4).
+# Entorno LOCAL: MS CRUD (PostgreSQL + Outbox) -> ms-validador -> ms-negocio -> MS CRUD, sobre Kafka real.
+# En AWS esto se reemplaza por: Kafka en 2 EC2 dedicadas, RDS y stack.yml de Docker Swarm (plan, F4 y F5).
 #
+#   Copy-Item .env.example .env     # y cambie DB_PASSWORD (el .env no se versiona)
 #   docker compose -p dsy1107-split up -d --build
 #   docker compose -p dsy1107-split run --rm --no-deps --use-aliases -e PRODUCER_MODE=escenarios producer
 name: dsy1107-split
@@ -120,6 +121,46 @@ services:
     volumes:
       - negocio-state:/var/lib/streams
 
+  # PostgreSQL 16 (misma version mayor que RDS). Sin puerto publicado: se entra con
+  #   docker compose -p dsy1107-split exec postgres psql -U ventas -d ventas
+  postgres:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: ventas
+      POSTGRES_USER: ventas
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ventas -d ventas"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  # MS CRUD: checkout -> venta PENDING + Outbox (una transaccion) -> ventas-raw; consume ventas-procesadas y
+  # ventas-rechazadas para cerrar la venta. La contrasena llega como secreto (archivo), igual que en Swarm.
+  crud:
+    image: dsy1107-crud:local
+    build: ./crud
+    depends_on:
+      topics:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *kafka-env
+      DB_HOST: postgres
+      DB_NAME: ventas
+      DB_USER: ventas
+      GROUP_ID: ms-crud
+      VENTA_EXPIRA_MIN: ${VENTA_EXPIRA_MIN:-15}
+      # false solo para pruebas: deja las ventas en el Outbox sin publicar (scripts/probar-crud-e2e.ps1, paso d).
+      OUTBOX_HABILITADO: ${OUTBOX_HABILITADO:-true}
+    secrets:
+      - db_password
+    ports:
+      - "${CRUD_PORT:-8090}:8080"
   # Generador de ventas heredado del laboratorio anterior (app/app). Solo publica en ventas-raw: el contrato de
   # entrada no cambia. En la arquitectura final lo reemplaza el publicador del Outbox del MS CRUD.
   producer:
@@ -138,6 +179,10 @@ services:
       PRODUCER_MODE: ${PRODUCER_MODE:-aleatorio}
       SCENARIO_STORE: ${SCENARIO_STORE:-Tienda Escenarios}
 
+secrets:
+  # Se toma de la variable DB_PASSWORD (services/.env, no versionado). Docker la monta en /run/secrets/db_password.
+  db_password:
+    environment: DB_PASSWORD
 volumes:
   zookeeper-data:
   zookeeper-log:
@@ -145,3 +190,4 @@ volumes:
   kafka-2-data:
   validador-state:
   negocio-state:
+  postgres-data:
