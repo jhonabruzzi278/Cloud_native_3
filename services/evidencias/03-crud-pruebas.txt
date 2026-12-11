@@ -1,0 +1,28 @@
+# MS CRUD: pruebas unitarias (surefire) e integración (failsafe, perfil it)
+# fecha: 2026-12-11T15:06:20Z · commit: d89f1da
+# comando (desde services/crud):
+#   docker run --rm -v "${PWD}:/src" -v m2cache:/root/.m2 -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -w /src maven:3.9-eclipse-temurin-21 mvn -B -ntp clean verify -Pit
+# imágenes de prueba: postgres:16.16-alpine, apache/kafka:3.9.1
+#
+# Criterios por clase: ApiValidacionTest CRUD-03/14/15 · ArranqueSinSecretoTest CRUD-17 · SaleV1JsonTest CRUD-05
+#   CheckoutIT CRUD-01/02/03/04/16 · CheckoutAtomicoIT CRUD-02 (fallo inyectado) · OutboxIT CRUD-05/08
+#   OutboxKafkaCaidoIT CRUD-06 · ConsumidoresIT CRUD-09/10/11/12 · ExpiracionIT CRUD-13 · ConsultasIT CRUD-14/15 · ActuatorIT CRUD-18
+
+[INFO] Building ms-crud 1.0.0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.72 s  config.ArranqueSinSecretoTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s  orden.OrdenRespuestaTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.108 s  outbox.SaleV1JsonTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.804 s  web.ApiValidacionTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Building jar: /src/target/app.jar
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 41.00 s  ActuatorIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.484 s  CheckoutAtomicoIT
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.036 s  CheckoutIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.568 s  ConsultasIT
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.679 s  ConsumidoresIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.543 s  ExpiracionIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.921 s  OutboxIT
+CRUD-06: 6 filas de outbox, 12 mensajes en ventas-raw (6 duplicados por timeout ambiguo)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 18.43 s  OutboxKafkaCaidoIT
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

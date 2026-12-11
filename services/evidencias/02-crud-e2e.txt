@@ -1,0 +1,153 @@
+
+====================================================================================================
+CRUD-20 · extremo a extremo: MS CRUD -> ventas-raw -> ms-validador -> ms-negocio -> MS CRUD
+====================================================================================================
+  fecha:    2026-12-11T15:06:38Z
+  commit:   d89f1da
+  cliente:  e2e-ac0de2aa
+  servicios:
+crud  Up 7 minutes (healthy)
+kafka-1  Up 23 minutes (healthy)
+kafka-2  Up 23 minutes (healthy)
+ms-negocio  Up 22 minutes
+ms-validador  Up 22 minutes
+postgres  Up 23 minutes (healthy)
+zookeeper  Up 23 minutes (healthy)
+
+====================================================================================================
+Preparación: CRUD con el publicador del Outbox apagado (las ventas quedan PENDING)
+====================================================================================================
+  OK    CRUD listo con OUTBOX_HABILITADO=false
+
+====================================================================================================
+(a) Carrito normal -> PENDING y NO aparece en el panel
+====================================================================================================
+  POST /api/ordenes -> 202 ordenId=1bf9db26-ad29-4381-846c-f5dbdcf62d09 status=PENDING totalClp=35970
+  OK    checkout aceptado con 202
+  OK    orden y sus 2 ventas en PENDING
+  OK    ninguna de las 2 ventas aparece en el panel
+  SQL> SELECT v.event_id, v.status, v.product, v.quantity, v.total_clp, o.published_at IS NOT NULL AS publicada FROM venta v JOIN outbox o USING (event_id) WHERE v.customer_id = 'e2e-ac0de2aa' ORDER BY v.linea
+                 event_id               | status  |      product      | quantity | total_clp | publicada 
+  --------------------------------------+---------+-------------------+----------+-----------+-----------
+   ee92e8d1-f6c5-484f-aa6c-3f3431a69130 | PENDING | Polera algodón    |        2 |     29980 | f
+   65485f9d-f287-4697-bb76-815d4de67ecd | PENDING | Café molido 250 g |        1 |      5990 | f
+  (2 rows)
+  
+
+====================================================================================================
+(d) Mensaje inválido con el eventId de una venta PENDING -> REJECTED por VALIDACION
+====================================================================================================
+  POST /api/ordenes -> 202 eventId=6e9a8719-d849-4867-bbd8-a928627e5fb2 status=PENDING
+  se inyecta en ventas-raw (clave e2e-ac0de2aa) el payload con totalClp alterado:
+    {"city": "Santiago", "store": "Paris Online", "channel": "web", "eventId": "6e9a8719-d849-4867-bbd8-a928627e5fb2", "product": "Jeans slim", "category": "ropa", "quantity": 1, "totalClp": 1, "eventTime": "2026-12-11T15:06:47.536Z", "customerId": "e2e-ac0de2aa", "storeFormat": "online", "unitPriceClp": 34990, "paymentMethod": "débito"}
+  OK    la venta pasa a REJECTED
+  SQL> SELECT event_id, status, reason, stage FROM venta WHERE event_id = '6e9a8719-d849-4867-bbd8-a928627e5fb2'
+                 event_id               |  status  |      reason      |   stage    
+  --------------------------------------+----------+------------------+------------
+   6e9a8719-d849-4867-bbd8-a928627e5fb2 | REJECTED | TOTAL_INCORRECTO | VALIDACION
+  (1 row)
+  
+  OK    reason TOTAL_INCORRECTO y stage VALIDACION
+  OK    la venta rechazada no aparece en el panel
+
+====================================================================================================
+(b) Publicador del Outbox encendido -> PROCESSED en <= 15 s y aparece en el panel
+====================================================================================================
+  OK    CRUD listo con OUTBOX_HABILITADO=true
+  tiempo desde que el CRUD quedó listo hasta PROCESSED: 3.4 s
+  OK    las 2 ventas de (a) pasan a PROCESSED
+  OK    en 15 s o menos
+  OK    las 2 ventas aparecen en el panel
+  OK    total_clp correcto (2 x 14.990 + 1 x 5.990 = 35970)
+  SQL> SELECT event_id, status, total_clp, late, processed_at - created_at AS demora FROM venta WHERE event_id IN ('ee92e8d1-f6c5-484f-aa6c-3f3431a69130','65485f9d-f287-4697-bb76-815d4de67ecd') ORDER BY linea
+                 event_id               |  status   | total_clp | late |     demora      
+  --------------------------------------+-----------+-----------+------+-----------------
+   ee92e8d1-f6c5-484f-aa6c-3f3431a69130 | PROCESSED |     29980 | f    | 00:00:10.103068
+   65485f9d-f287-4697-bb76-815d4de67ecd | PROCESSED |      5990 | f    | 00:00:10.10419
+  (2 rows)
+  
+  la copia válida de (d) también se publicó; el pipeline la procesa pero la venta ya era terminal:
+  OK    la venta de (d) sigue REJECTED (estado terminal)
+
+====================================================================================================
+(c) Producto caro x cantidad > MAX_SALE_TOTAL_CLP -> REJECTED por MONTO_SOBRE_LIMITE
+====================================================================================================
+  POST /api/ordenes -> 202 eventId=ac92a1a2-8102-4240-ba1b-f52dc024cb02 totalClp=11970000 (3 x 3.990.000)
+  OK    la venta pasa a REJECTED
+  OK    reason MONTO_SOBRE_LIMITE y stage NEGOCIO
+  OK    no aparece en el panel
+
+====================================================================================================
+(e) El mismo eventId reenviado a ventas-raw -> una sola PROCESSED
+====================================================================================================
+  se reenvía a ventas-raw el mismo payload de ee92e8d1-f6c5-484f-aa6c-3f3431a69130
+  ventas-raw-dlq con ese eventId: 1 · ventas-procesadas con ese eventId: 1
+  OK    el duplicado quedó en la DLQ como EVENTO_DUPLICADO
+  OK    ventas-procesadas tiene un solo resultado para ese eventId
+  OK    una sola transición a PROCESSED
+  OK    la venta sigue PROCESSED
+
+====================================================================================================
+(f) CRUD-07 · fila del Outbox enviada pero no marcada -> se reenvía y el sistema no sobrecuenta
+====================================================================================================
+  UPDATE outbox SET published_at = NULL para 65485f9d-f287-4697-bb76-815d4de67ecd (estado tras una caída entre enviar y marcar)
+  SQL> SELECT event_id, attempts, published_at IS NOT NULL AS publicada FROM outbox WHERE event_id = '65485f9d-f287-4697-bb76-815d4de67ecd'
+                 event_id               | attempts | publicada 
+  --------------------------------------+----------+-----------
+   65485f9d-f287-4697-bb76-815d4de67ecd |        2 | t
+  (1 row)
+  
+  mensajes con ese eventId · ventas-raw: 2 · ventas-raw-dlq: 1 · ventas-procesadas: 1
+  OK    el Outbox lo envió dos veces (entrega al menos una vez)
+  OK    ms-negocio descartó la segunda copia (EVENTO_DUPLICADO en la DLQ)
+  OK    un solo resultado en ventas-procesadas
+  OK    una sola transición a PROCESSED en PostgreSQL
+
+====================================================================================================
+Estado final de las ventas del cliente y su auditoría
+====================================================================================================
+  SQL> SELECT event_id, linea, product, quantity, total_clp, status, reason, stage FROM venta WHERE customer_id = 'e2e-ac0de2aa' ORDER BY created_at, linea
+                 event_id               | linea |             product             | quantity | total_clp |  status   |       reason       |   stage    
+  --------------------------------------+-------+---------------------------------+----------+-----------+-----------+--------------------+------------
+   ee92e8d1-f6c5-484f-aa6c-3f3431a69130 |     1 | Polera algodón                  |        2 |     29980 | PROCESSED |                    | 
+   65485f9d-f287-4697-bb76-815d4de67ecd |     2 | Café molido 250 g               |        1 |      5990 | PROCESSED |                    | 
+   6e9a8719-d849-4867-bbd8-a928627e5fb2 |     1 | Jeans slim                      |        1 |     34990 | REJECTED  | TOTAL_INCORRECTO   | VALIDACION
+   ac92a1a2-8102-4240-ba1b-f52dc024cb02 |     1 | Notebook gamer edición limitada |        3 |  11970000 | REJECTED  | MONTO_SOBRE_LIMITE | NEGOCIO
+  (4 rows)
+  
+  SQL> SELECT t.event_id, t.desde, t.hacia, t.fuente, t.reason, t.topic, t."partition", t."offset" FROM venta_transicion t JOIN venta v USING (event_id) WHERE v.customer_id = 'e2e-ac0de2aa' ORDER BY t.id
+                 event_id               |  desde  |   hacia   |      fuente       |       reason       |       topic       | partition | offset 
+  --------------------------------------+---------+-----------+-------------------+--------------------+-------------------+-----------+--------
+   ee92e8d1-f6c5-484f-aa6c-3f3431a69130 |         | PENDING   | CHECKOUT          |                    |                   |           |       
+   65485f9d-f287-4697-bb76-815d4de67ecd |         | PENDING   | CHECKOUT          |                    |                   |           |       
+   6e9a8719-d849-4867-bbd8-a928627e5fb2 |         | PENDING   | CHECKOUT          |                    |                   |           |       
+   6e9a8719-d849-4867-bbd8-a928627e5fb2 | PENDING | REJECTED  | ventas-rechazadas | TOTAL_INCORRECTO   | ventas-rechazadas |         0 |      2
+   ee92e8d1-f6c5-484f-aa6c-3f3431a69130 | PENDING | PROCESSED | ventas-procesadas |                    | ventas-procesadas |         0 |      5
+   65485f9d-f287-4697-bb76-815d4de67ecd | PENDING | PROCESSED | ventas-procesadas |                    | ventas-procesadas |         0 |      6
+   ac92a1a2-8102-4240-ba1b-f52dc024cb02 |         | PENDING   | CHECKOUT          |                    |                   |           |       
+   ac92a1a2-8102-4240-ba1b-f52dc024cb02 | PENDING | REJECTED  | ventas-rechazadas | MONTO_SOBRE_LIMITE | ventas-rechazadas |         1 |      6
+  (8 rows)
+  
+
+====================================================================================================
+Métricas del CRUD (/actuator/prometheus)
+====================================================================================================
+  Contadores desde el último reinicio del CRUD (paso b). CONTRADICTORIO >= 1: la copia válida de (d).
+  eventos_ignorados_total{application="ms-crud",motivo="CONTRADICTORIO"} 1.0
+  eventos_ignorados_total{application="ms-crud",motivo="DESCONOCIDO"} 0.0
+  eventos_ignorados_total{application="ms-crud",motivo="ILEGIBLE"} 0.0
+  eventos_ignorados_total{application="ms-crud",motivo="REPETIDO"} 0.0
+  eventos_ignorados_total{application="ms-crud",motivo="TRAS_EXPIRAR"} 0.0
+  outbox_fallos_total{application="ms-crud"} 0.0
+  outbox_pendientes{application="ms-crud"} 0.0
+  outbox_publicados_total{application="ms-crud"} 5.0
+  rechazos_sin_eventid_total{application="ms-crud"} 0.0
+  resultado_tras_expirar_total{application="ms-crud"} 0.0
+  ventas_creadas_total{application="ms-crud"} 1.0
+  ventas_transicion_total{application="ms-crud",hacia="PENDING"} 1.0
+  ventas_transicion_total{application="ms-crud",hacia="PROCESSED"} 2.0
+  ventas_transicion_total{application="ms-crud",hacia="REJECTED"} 1.0
+
+====================================================================================================
+Resultado: TODO OK
+====================================================================================================
