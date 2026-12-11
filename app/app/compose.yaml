@@ -188,6 +188,23 @@ services:
       - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
     depends_on: [prometheus, loki]
 
+  # Interfaz web para ver brokers, topicos, particiones, mensajes y consumer groups. Solo lectura y solo en 127.0.0.1.
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.4.2
+    profiles: [monitoreo]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: ventas-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:9092,kafka-2:9092
+      KAFKA_CLUSTERS_0_READONLY: "true"
+      DYNAMIC_CONFIG_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${KAFKA_UI_PORT:-8080}:8080"
+    depends_on:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+
 volumes:
   jmx-agent:
   prometheus-data:

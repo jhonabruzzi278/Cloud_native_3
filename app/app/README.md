@@ -324,6 +324,7 @@ Cada JVM publica sus métricas en HTTP `/metrics` mediante el agente JMX Exporte
 | Grafana | http://127.0.0.1:3300 (anónimo con rol Editor, que permite usar Explore) | Dashboard de inicio **EP5 - Kafka ventas (local)**, en la carpeta *Ventas Lab* |
 | Prometheus | http://127.0.0.1:9090/targets | Jobs `kafka-brokers`, `zookeeper` y `ventas-app` ([monitoreo/prometheus.yml](monitoreo/prometheus.yml)) |
 | Loki + Alloy | Desde Grafana (fuente *Loki*) | Logs de los contenedores de este proyecto Compose ([monitoreo/alloy.alloy](monitoreo/alloy.alloy)) |
+| Kafka UI (Kafbat) | http://127.0.0.1:8080 (solo lectura, sin credenciales) | Brokers, tópicos con particiones, réplicas y mensajes, y consumer groups con su lag |
 
 El [dashboard local](monitoreo/grafana/dashboards/ep5-local.json) es el *EA3 – Observabilidad integral* del curso, con las IP de EC2 reemplazadas por los nombres de servicio Docker. Agrega una fila **EP5** con estos paneles:
 
