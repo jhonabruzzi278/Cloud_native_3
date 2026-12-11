@@ -1,0 +1,158 @@
+
+====================================================================================================
+BFF · extremo a extremo: token -> BFF -> MS CRUD -> Kafka -> ms-validador -> ms-negocio -> MS CRUD
+====================================================================================================
+  fecha:   2026-12-11T17:28:04Z
+  commit:  d64d372
+  issuer de desarrollo: http://idp-dev/dev/v2.0 (JWKS en http://idp-dev/jwks.json, clave privada solo en memoria)
+  audiencia (client id de la API): ce1a5cef-497c-4c25-b79d-7c86f3245819 · SPA: 0e9390f9-c3ff-4d02-8cef-729b37053b2e
+  cliente A (oid): a0eadfb7-f5ac-4b79-8b46-768ccc27508f · cliente B (oid): 75cd8bd6-3bdb-4272-82a8-23b2f6b01902
+
+====================================================================================================
+Preparación: idp-dev y BFF
+====================================================================================================
+  #25 7.406 [INFO] Running cl.duoc.ventas.bff.ArquitecturaTest
+  #25 8.766 [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.341 s -- in cl.duoc.ventas.bff.ArquitecturaTest
+  #25 8.767 [INFO] Running cl.duoc.ventas.bff.VistasBffTest
+  #25 9.363 {"@timestamp":"2026-12-11T17:28:15.025517938Z","@version":"1","message":"Starting VistasBffTest using Java 21.0.12.1 with PID 88 (started by root in /src)","logger_name":"cl.duoc.ventas.bff.VistasBffTest","thread_name":"main","level":"INFO","level_value":20000,"tags":["COMMONS-LOGGING"]}
+  #25 11.57 {"@timestamp":"2026-12-11T17:28:17.301799747Z","@version":"1","message":"Started VistasBffTest in 2.511 seconds (process running for 4.863)","logger_name":"cl.duoc.ventas.bff.VistasBffTest","thread_name":"main","level":"INFO","level_value":20000,"tags":["COMMONS-LOGGING"]}
+  #25 12.90 [INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.141 s -- in cl.duoc.ventas.bff.VistasBffTest
+  #25 12.90 [INFO] Running cl.duoc.ventas.bff.CorrelacionTest
+  #25 13.66 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.760 s -- in cl.duoc.ventas.bff.CorrelacionTest
+  #25 13.66 [INFO] Running cl.duoc.ventas.bff.CrudCaidoTest
+  #25 13.77 {"@timestamp":"2026-12-11T17:28:19.438235634Z","@version":"1","message":"Starting CrudCaidoTest using Java 21.0.12.1 with PID 88 (started by root in /src)","logger_name":"cl.duoc.ventas.bff.CrudCaidoTest","thread_name":"main","level":"INFO","level_value":20000,"tags":["COMMONS-LOGGING"]}
+  #25 14.06 {"@timestamp":"2026-12-11T17:28:19.815096416Z","@version":"1","message":"Started CrudCaidoTest in 0.394 seconds (process running for 7.378)","logger_name":"cl.duoc.ventas.bff.CrudCaidoTest","thread_name":"main","level":"INFO","level_value":20000,"tags":["COMMONS-LOGGING"]}
+  #25 14.17 {"@timestamp":"2026-12-11T17:28:19.836919896Z","@version":"1","message":"reintento GET al CRUD operacion=tiendas intento=2 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:39285/api/tiendas\": null","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"INFO","level_value":20000,"correlationId":"9e886a2d-b5d7-4c52-a84c-1ab7b870f777","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 14.37 {"@timestamp":"2026-12-11T17:28:20.040179908Z","@version":"1","message":"reintento GET al CRUD operacion=tiendas intento=3 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:39285/api/tiendas\": null","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"INFO","level_value":20000,"correlationId":"9e886a2d-b5d7-4c52-a84c-1ab7b870f777","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 14.73 {"@timestamp":"2026-12-11T17:28:20.443504533Z","@version":"1","message":"CRUD no disponible operacion=tiendas intentos=3 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:39285/api/tiendas\": null","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"9e886a2d-b5d7-4c52-a84c-1ab7b870f777","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 14.75 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.078 s -- in cl.duoc.ventas.bff.CrudCaidoTest
+  #25 14.75 [INFO] Running cl.duoc.ventas.bff.SeguridadBffTest
+  #25 14.82 {"@timestamp":"2026-12-11T17:28:20.572232271Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: Jwt expired at 2026-12-11T16:28:20Z","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"99b5ca0b-ffd0-4247-aa3a-4747ed183c5d"}
+  #25 14.82 {"@timestamp":"2026-12-11T17:28:20.576287362Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: Jwt expired at 2026-12-11T16:28:20Z","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"54f2f983-bb8b-4b6b-94c8-5cabd28683c3"}
+  #25 14.84 {"@timestamp":"2026-12-11T17:28:20.587698202Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"1ab631b2-e5f8-44ab-bef8-506ddfe041e9"}
+  #25 14.84 {"@timestamp":"2026-12-11T17:28:20.590497307Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"7503b21b-2c6d-444b-991e-33b710847dac"}
+  #25 14.85 {"@timestamp":"2026-12-11T17:28:20.601516026Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: The aud claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"d4dcf18a-1cae-46ad-a747-e6d29f3a7a13"}
+  #25 14.85 {"@timestamp":"2026-12-11T17:28:20.605630344Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: The aud claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"41992ee9-e73e-432e-83a2-ca4aa4639fd0"}
+  #25 14.87 {"@timestamp":"2026-12-11T17:28:20.617433477Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: The aud claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"6afed203-e6d5-4036-8363-e97279d6f8e8"}
+  #25 14.87 {"@timestamp":"2026-12-11T17:28:20.620587652Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: The aud claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"bfd32084-848e-447a-b4ca-919f9e080953"}
+  #25 14.88 {"@timestamp":"2026-12-11T17:28:20.631475812Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: The iss claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"5a26e20c-bc42-49cf-a936-24a025dea4b4"}
+  #25 14.88 {"@timestamp":"2026-12-11T17:28:20.635318385Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: The iss claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"21e6abf1-a102-42f1-afad-56fcf22e4bc0"}
+  #25 14.90 {"@timestamp":"2026-12-11T17:28:20.644694442Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: The iss claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"20d9d6bf-4d7b-43df-8d55-38029bb1df7d"}
+  #25 14.90 {"@timestamp":"2026-12-11T17:28:20.648764487Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: The iss claim is not valid","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"5df07f13-9d26-49f4-9184-7e884fc267f5"}
+  #25 14.91 {"@timestamp":"2026-12-11T17:28:20.658408241Z","@version":"1","message":"acceso sin token válido GET /bff/catalogo: An error occurred while attempting to decode the Jwt: Malformed token","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"652647d6-0427-41c6-a366-3eaeab85f7f3"}
+  #25 14.91 {"@timestamp":"2026-12-11T17:28:20.660825435Z","@version":"1","message":"acceso sin token válido POST /bff/checkout: An error occurred while attempting to decode the Jwt: Malformed token","logger_name":"cl.duoc.ventas.bff.seguridad.RespuestasSeguridad","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"278fb0f5-7283-48b1-a0c2-73810309bb59"}
+  #25 15.14 [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.396 s -- in cl.duoc.ventas.bff.SeguridadBffTest
+  #25 15.14 [INFO] Running cl.duoc.ventas.bff.ContratoOpenApiTest
+  #25 15.18 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in cl.duoc.ventas.bff.ContratoOpenApiTest
+  #25 15.18 [INFO] Running cl.duoc.ventas.bff.ResilienciaBffTest
+  #25 16.48 {"@timestamp":"2026-12-11T17:28:22.214338168Z","@version":"1","message":"reintento GET al CRUD operacion=mis-ventas intento=2 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:46419/api/ventas\": Request cancelled","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"INFO","level_value":20000,"correlationId":"b7214e2e-5b60-43d1-8c0b-a78c55b5ce24","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 17.68 {"@timestamp":"2026-12-11T17:28:23.417173279Z","@version":"1","message":"reintento GET al CRUD operacion=mis-ventas intento=3 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:46419/api/ventas\": Request cancelled","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"INFO","level_value":20000,"correlationId":"b7214e2e-5b60-43d1-8c0b-a78c55b5ce24","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 19.07 {"@timestamp":"2026-12-11T17:28:24.819511392Z","@version":"1","message":"CRUD no disponible operacion=mis-ventas intentos=3 causa=CRUD sin respuesta: I/O error on GET request for \"http://localhost:46419/api/ventas\": Request cancelled","logger_name":"cl.duoc.ventas.bff.crud.CrudClient","thread_name":"main","level":"WARN","level_value":30000,"correlationId":"b7214e2e-5b60-43d1-8c0b-a78c55b5ce24","oid":"0a0a0a0a-0000-4000-8000-00000000000a"}
+  #25 21.52 [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.339 s -- in cl.duoc.ventas.bff.ResilienciaBffTest
+  #25 21.52 [INFO] Running cl.duoc.ventas.bff.seguridad.JwtConfigTest
+  #25 21.54 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in cl.duoc.ventas.bff.seguridad.JwtConfigTest
+  #25 21.94 [INFO] Tests run: 38, Failures: 0, Errors: 0, Skipped: 0
+   Image dsy1107-bff:local Built 
+   Image dsy1107-crud:local Built 
+   Container dsy1107-split-kafka-1-1 Running 
+   Container dsy1107-split-crud-1 Running 
+   Container dsy1107-split-kafka-2-1 Running 
+   Container dsy1107-split-zookeeper-1 Running 
+   Container dsy1107-split-idp-dev-1 Running 
+   Container dsy1107-split-postgres-1 Running 
+   Container dsy1107-split-zookeeper-1 Healthy 
+   Container dsy1107-split-zookeeper-1 Healthy 
+   Container dsy1107-split-kafka-2-1 Healthy 
+   Container dsy1107-split-kafka-1-1 Healthy 
+   Container dsy1107-split-topics-1 Started 
+   Container dsy1107-split-postgres-1 Healthy 
+   Container dsy1107-split-crud-1 Healthy 
+   Container dsy1107-split-bff-1 Started 
+  OK    BFF sano (healthcheck del puerto de administración)
+  log del BFF al arrancar: access token: issuer=http://idp-dev/dev/v2.0 jwks=http://idp-dev/jwks.json audiencia=ce1a5cef-497c-4c25-b79d-7c86f3245819
+  claims del access token del cliente A (EN-01, sin el token):
+    {"oid":"a0eadfb7-f5ac-4b79-8b46-768ccc27508f","iss":"http://idp-dev/dev/v2.0","scp":"ventas.crear ventas.leer","nbf":1797010075,"iat":1797010075,"aud":"ce1a5cef-497c-4c25-b79d-7c86f3245819","azp":"0e9390f9-c3ff-4d02-8cef-729b37053b2e","exp":1797013735,"ver":"2.0"}
+
+====================================================================================================
+BFF-03 · matriz de tokens contra el BFF real
+====================================================================================================
+  token                                  GET /bff/catalogo      POST /bff/checkout (sin cuerpo válido)
+  sin token                              401                    401
+  OK    sin token: GET 401, POST 401
+  vencido                                401                    401
+  OK    vencido: GET 401, POST 401
+  firma con otra clave (mismo kid)       401                    401
+  OK    firma con otra clave (mismo kid): GET 401, POST 401
+  aud de otra API                        401                    401
+  OK    aud de otra API: GET 401, POST 401
+  ID token (aud = client id de la SPA)   401                    401
+  OK    ID token (aud = client id de la SPA): GET 401, POST 401
+  iss de otro emisor                     401                    401
+  OK    iss de otro emisor: GET 401, POST 401
+  solo ventas.leer                       200                    403
+  OK    solo ventas.leer: GET 200, POST 403
+  solo ventas.crear                      403                    400
+  OK    solo ventas.crear: GET 403, POST 400
+  respuesta completa sin token (curl -i):
+    HTTP/1.1 401 
+    X-Correlation-Id: 4eeca40d-ebbe-4f0f-a3a0-73f38781a353
+    WWW-Authenticate: Bearer resource_metadata="http://localhost:8081/.well-known/oauth-protected-resource"
+    Content-Type: application/problem+json;charset=UTF-8
+    {"detail":"Falta el access token o no es válido (firma, emisor, audiencia o vigencia). Inicie sesión de nuevo.","status":401,"title":"No autenticado"}
+  403 con solo ventas.leer en el checkout (curl -i):
+    HTTP/1.1 403 
+    WWW-Authenticate: Bearer error="insufficient_scope", error_description="The request requires higher privileges than provided by the access token.", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1"
+    {"detail":"El access token no tiene el scope que exige esta operación (ventas.crear o ventas.leer).","status":403,"title":"Sin permiso"}
+  (POST con solo ventas.crear da 400: pasa la autorización y falla la validación del cuerpo vacío)
+
+====================================================================================================
+Compra del cliente A por el BFF (BFF-04, BFF-06)
+====================================================================================================
+  POST /bff/checkout (con customerId de B en el cuerpo, se ignora) -> 202 estado=PENDING totalClp=40060 Location=/bff/ordenes/8bc61924-7220-47c7-a0b5-39b80a100349
+  OK    checkout 202 en PENDING
+  OK    la respuesta devuelve el X-Correlation-Id recibido
+  OK    el CRUD guardó las ventas con el oid de A (no el customerId del cuerpo)
+  OK    reintento con la misma Idempotency-Key: misma orden, repetida=true
+  seguimiento GET /bff/ordenes/8bc61924-7220-47c7-a0b5-39b80a100349 -> estado=PROCESSED (Confirmada) tras 3.1 s
+  OK    la orden llega a PROCESSED
+    f7101b73-6fb3-43dd-8b5b-cfcb422db655 Jeans slim x1 = 34990 PROCESSED
+    671ec875-cec0-4489-8190-de3973dced19 Arroz 1 kg x3 = 5070 PROCESSED
+
+====================================================================================================
+BFF-04 · aislamiento: B no ve lo de A
+====================================================================================================
+  OK    B pide la orden de A -> 404
+  OK    B pide una venta de A -> 404
+  OK    mis-ventas de A contiene sus 2 ventas
+  OK    mis-ventas de B no contiene ninguna venta de A
+  OK    B intenta pasar customerId por parámetro -> 400
+  detalle de f7101b73-6fb3-43dd-8b5b-cfcb422db655: estado=PROCESSED historial: PENDING (Compra registrada) -> PROCESSED (Procesamiento de ventas)
+  OK    el detalle une estado e historial (PENDING -> PROCESSED)
+  OK    el panel muestra las 2 ventas confirmadas
+  OK    el panel no expone datos del cliente
+
+====================================================================================================
+BFF-06 · correlación en los logs del BFF y del CRUD
+====================================================================================================
+  líneas con correlationId=e2e-bff-ee85444b8a · BFF: 1 · CRUD: 2
+    BFF : token aceptado POST /bff/checkout oid=a0eadfb7-f5ac-4b79-8b46-768ccc27508f scp=ventas.crear ventas.leer aud=[ce1a5cef-497c-4c25-b79d-7c86f3245819] azp=0e9390f9-c3ff-4d02-8cef-729b37053b2e iss=http://idp-dev/dev/v2.0 exp=2026-12-11T18:28:55Z
+    CRUD: venta creada PENDING ordenId=8bc61924-7220-47c7-a0b5-39b80a100349 linea=1 producto=2 quantity=1 totalClp=34990 (eventId=f7101b73-6fb3-43dd-8b5b-cfcb422db655)
+    CRUD: venta creada PENDING ordenId=8bc61924-7220-47c7-a0b5-39b80a100349 linea=2 producto=5 quantity=3 totalClp=5070 (eventId=671ec875-cec0-4489-8190-de3973dced19)
+  OK    el mismo X-Correlation-Id aparece en los logs de ambos servicios
+  OK    el BFF registró los claims del token (oid, scp, aud), no el token
+  OK    ningún log contiene el token
+
+====================================================================================================
+BFF-05 · CRUD detenido -> 503 legible; al volver, todo sigue
+====================================================================================================
+  GET /bff/catalogo -> 503 Retry-After=5 · {"detail":"No pudimos completar la operación. Intente de nuevo en unos segundos.","status":503,"title":"Servicio de ventas no disponible"}
+  POST /bff/checkout -> 503
+  OK    lectura y checkout responden 503
+  OK    sin traza ni nombres internos en la respuesta
+  OK    el CRUD vuelve a estar sano
+  OK    el BFF responde 200 de nuevo sin reiniciarse
+
+====================================================================================================
+Resultado: TODO OK
+====================================================================================================
+  bff e idp-dev detenidos (la clave privada de desarrollo se descarta al terminar el script)

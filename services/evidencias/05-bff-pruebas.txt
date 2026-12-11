@@ -1,0 +1,29 @@
+# BFF: pruebas (todas corren en docker build; no necesitan Docker)
+# fecha: 2026-12-11T17:27:54Z · commit: d64d372
+# comando (desde services/bff): docker run --rm -v "${PWD}:/src" -v m2cache:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn -B -ntp clean verify
+#
+# SeguridadBffTest BFF-03 · VistasBffTest BFF-01/03/04 · ResilienciaBffTest y CrudCaidoTest BFF-05 · CorrelacionTest BFF-06
+# ArquitecturaTest BFF-02 · ContratoOpenApiTest BFF-01 · JwtConfigTest configuración
+
+[INFO] Building bff 1.0.0
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.294 s  ArquitecturaTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.47 s  ContratoOpenApiTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.380 s  CorrelacionTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.306 s  CrudCaidoTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.504 s  ResilienciaBffTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s  seguridad.JwtConfigTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.937 s  SeguridadBffTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.728 s  VistasBffTest
+[INFO] Tests run: 38, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Building jar: /src/target/app.jar
+[INFO] BUILD SUCCESS
+
+# BFF-02 · mvn dependency:tree -Dscope=runtime
+#   74 dependencias de runtime; coincidencias con kafka|jdbc|postgres|hikari: 0
+#   primeras líneas del árbol:
+#   cl.duoc:bff:jar:1.0.0
+#   +- org.springframework.boot:spring-boot-starter-webmvc:jar:4.2.0:compile
+#   |  +- org.springframework.boot:spring-boot-starter:jar:4.2.0:compile
+#   |  |  +- org.springframework.boot:spring-boot-starter-logging:jar:4.2.0:compile
+#   |  |  |  +- ch.qos.logback:logback-classic:jar:1.6.6:compile
+#   |  |  |  |  \- ch.qos.logback:logback-core:jar:1.6.6:compile
