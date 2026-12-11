@@ -10,7 +10,8 @@
 > **Avance (paso 1 del plan, hecho):** el Kafka Streams único ya está dividido en [`services/ms-validador`](services/ms-validador)
 > y [`services/ms-negocio`](services/ms-negocio) (15 pruebas, verificado de punta a punta sobre Kafka real), con
 > [contrato de eventos](docs/contrato-eventos.md) y [ADR 0001](docs/adr/0001-separar-validador-y-procesador-de-negocio.md).
-> Ver [services/README.md](services/README.md). Lo descrito abajo como estado "actual" corresponde al punto de partida.
+> Ver [services/README.md](services/README.md). **Lo que falta, por fases y con criterios de aceptación:
+> [docs/PLAN_IMPLEMENTACION.md](docs/PLAN_IMPLEMENTACION.md).** Lo descrito abajo como estado "actual" corresponde al punto de partida.
 
 ## 0. Conclusión en una frase
 
