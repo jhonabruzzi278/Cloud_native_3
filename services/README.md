@@ -79,5 +79,6 @@ Lag de ambos grupos (`ms-validador`, `ms-negocio`): 0.
   Outbox del CRUD.
 - Métricas propias de `ms-validador` y `ms-negocio` (procesados/rechazados/duplicados y latencia): hoy solo están las
   de JMX de Kafka/Streams. El CRUD ya expone las suyas.
-- `stack.yml` de Swarm e imágenes en ECR; este `compose.yaml` es solo el entorno local.
+- Desplegar en AWS: [`stack.yml`](../stack.yml) e [infraestructura](../infra/README.md) escritos y validados sin cuenta;
+  falta aplicarlos. Este `compose.yaml` es solo el entorno local.
 - `app/app` (servicio único) queda como referencia del laboratorio anterior; no se despliega en la arquitectura 2026.

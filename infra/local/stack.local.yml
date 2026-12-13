@@ -1,0 +1,86 @@
+# Complemento SOLO para probar stack.yml en un Swarm de un nodo: agrega lo que en AWS esta fuera de Swarm
+# (Kafka, PostgreSQL, Prometheus, Loki) y el proveedor de tokens de desarrollo. Las rutas son relativas a la raiz.
+x-broker: &broker
+  image: confluentinc/cp-kafka:7.6.14
+  networks: [back-net]
+  deploy:
+    restart_policy: {condition: any, delay: 5s}
+
+x-broker-env: &broker-env
+  KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "2"
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "2"
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+  KAFKA_DEFAULT_REPLICATION_FACTOR: "2"
+  KAFKA_MIN_INSYNC_REPLICAS: "1"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+
+services:
+  bff:
+    environment:
+      JWT_ISSUER: http://idp-dev/dev/v2.0
+      JWT_JWKS_URI: http://idp-dev/jwks.json
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.14
+    environment: {ZOOKEEPER_CLIENT_PORT: "2181", ZOOKEEPER_TICK_TIME: "2000"}
+    networks: [back-net]
+
+  kafka-1:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_BROKER_ID: "1"
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092
+
+  kafka-2:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_BROKER_ID: "2"
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092
+
+  topics:
+    image: confluentinc/cp-kafka:7.6.14
+    entrypoint: [/bin/bash, /scripts/crear-topicos.sh]
+    environment: {BOOTSTRAP: "kafka-1:9092,kafka-2:9092"}
+    volumes:
+      - ./services/scripts/crear-topicos.sh:/scripts/crear-topicos.sh:ro
+    networks: [back-net]
+    deploy:
+      restart_policy: {condition: on-failure, delay: 5s}
+
+  postgres:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: ventas
+      POSTGRES_USER: ventas
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - {source: db_password, target: db_password}
+    networks: [back-net]
+
+  idp-dev:
+    image: nginx:1.30-alpine
+    volumes:
+      - ./services/.dev-idp:/usr/share/nginx/html:ro
+    networks: [back-net]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: [--config.file=/etc/prometheus/prometheus.yml, --web.enable-remote-write-receiver]
+    ports:
+      - {target: 9090, published: 9090, mode: host}
+    networks: [back-net]
+
+  loki:
+    image: grafana/loki:3.7.0
+    command: [-config.file=/etc/loki/loki.yaml]
+    volumes:
+      - ./monitoring/monitoring/loki.yaml:/etc/loki/loki.yaml:ro
+    ports:
+      - {target: 3100, published: 3100, mode: host}
+    networks: [back-net]

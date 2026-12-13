@@ -1,0 +1,17 @@
+# Copiar a terraform.tfvars (no se versiona) y completar. Nada de esto es secreto.
+aws_profile = "SU_PERFIL"
+aws_region  = "us-east-1"
+project_tag = "examen"
+
+entra_tenant_id     = "00000000-0000-0000-0000-000000000000"
+entra_api_client_id = "00000000-0000-0000-0000-000000000000"
+entra_spa_client_id = "00000000-0000-0000-0000-000000000000"
+
+# Cuentas de laboratorio que no permiten crear roles IAM:
+# instance_profile_name = "LabInstanceProfile"
+# events_role_arn       = "arn:aws:iam::<cuenta>:role/LabRole"
+
+# Si la cuenta no permite CloudFront (sin HTTPS, el login no funciona en el ALB):
+# enable_cloudfront = false
+# Para probar la SPA local contra la API de AWS:
+# cors_extra_origins = ["http://localhost:5173"]

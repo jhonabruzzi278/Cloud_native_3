@@ -1,0 +1,45 @@
+#!/bin/bash
+# Worker del ASG. Confirma el lifecycle hook de lanzamiento solo si la unión al Swarm resulta.
+# El token NO se escribe en el log: nunca usar set -x aquí.
+set -euo pipefail
+exec > >(tee -a /var/log/user-data.log /dev/console) 2>&1
+
+IMDS=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 3600' http://169.254.169.254/latest/api/token)
+ID=$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS" http://169.254.169.254/latest/meta-data/instance-id)
+
+completar() {
+  aws autoscaling complete-lifecycle-action --region ${region} --lifecycle-hook-name ${hook} \
+    --auto-scaling-group-name ${asg} --instance-id "$ID" --lifecycle-action-result "$1" || true
+}
+trap 'codigo=$?; [ $codigo -eq 0 ] || completar ABANDON' EXIT
+
+# Antes de arrancar Docker: el nombre del nodo en Swarm debe ser el id de instancia (lo usa el drenaje).
+hostnamectl set-hostname "$ID"
+dnf install -y docker
+systemctl enable --now docker
+
+unido=0
+for intento in $(seq 1 60); do
+  estado=$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null || true)
+  if [ "$estado" = active ]; then unido=1; break; fi
+  if [ "$estado" = pending ]; then sleep 10; continue; fi
+  [ "$estado" = error ] && { docker swarm leave --force || true; }
+  if IP=$(aws ssm get-parameter --region ${region} --name ${prefijo}/manager-private-ip --query Parameter.Value --output text) &&
+     TOKEN=$(aws ssm get-parameter --region ${region} --name ${prefijo}/worker-token --with-decryption --query Parameter.Value --output text); then
+    docker swarm join --token "$TOKEN" "$IP:2377" || true
+  fi
+  sleep 10
+done
+[ "$unido" = 1 ] || { echo "no se pudo unir al Swarm" >&2; exit 1; }
+echo "worker $ID unido al Swarm"
+
+# Descarga anticipada de las imágenes del stack desplegado: la credencial de ECR del despliegue caduca a las 12 h y
+# un worker nuevo no podría usarla. La primera vez (sin despliegue) el parámetro no existe y no es un error.
+if IMAGENES=$(aws ssm get-parameter --region ${region} --name ${prefijo}/imagenes --query Parameter.Value --output text 2>/dev/null); then
+  REGISTRO=$(echo "$IMAGENES" | cut -d/ -f1)
+  aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin "$REGISTRO"
+  for imagen in $IMAGENES; do docker pull -q "$imagen"; done
+  docker logout "$REGISTRO"
+fi
+
+completar CONTINUE

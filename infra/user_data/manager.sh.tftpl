@@ -1,0 +1,20 @@
+#!/bin/bash
+# Manager de Swarm. El token NO se escribe en el log: nunca usar set -x aquí.
+set -euo pipefail
+exec > >(tee -a /var/log/user-data.log /dev/console) 2>&1
+hostnamectl set-hostname swarm-manager-1
+
+dnf install -y docker
+systemctl enable --now docker
+
+IMDS=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' http://169.254.169.254/latest/api/token)
+IP=$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS" http://169.254.169.254/latest/meta-data/local-ipv4)
+
+[ "$(docker info --format '{{.Swarm.LocalNodeState}}')" = active ] || docker swarm init --advertise-addr "$IP"
+
+aws ssm put-parameter --region ${region} --name ${prefijo}/manager-private-ip --type String --value "$IP" --overwrite
+aws ssm put-parameter --region ${region} --name ${prefijo}/worker-token --type SecureString \
+  --value "$(docker swarm join-token -q worker)" --overwrite >/dev/null
+
+# El manager no ejecuta cargas.
+docker node update --availability drain "$(docker info --format '{{.Swarm.NodeID}}')"

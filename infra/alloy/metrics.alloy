@@ -1,0 +1,56 @@
+// Metricas de cada tarea (tasks.<servicio> resuelve a la IP de cada replica) -> remote_write a Prometheus.
+discovery.dns "crud" {
+  names = ["tasks.crud"]
+  type  = "A"
+  port  = 8080
+}
+
+discovery.dns "bff" {
+  names = ["tasks.bff"]
+  type  = "A"
+  port  = 8091
+}
+
+discovery.dns "validador" {
+  names = ["tasks.ms-validador"]
+  type  = "A"
+  port  = 9408
+}
+
+discovery.dns "negocio" {
+  names = ["tasks.ms-negocio"]
+  type  = "A"
+  port  = 9407
+}
+
+prometheus.scrape "crud" {
+  job_name     = "crud"
+  targets      = discovery.dns.crud.targets
+  metrics_path = "/actuator/prometheus"
+  forward_to   = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.scrape "bff" {
+  job_name     = "bff"
+  targets      = discovery.dns.bff.targets
+  metrics_path = "/actuator/prometheus"
+  forward_to   = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.scrape "validador" {
+  job_name   = "ms-validador"
+  targets    = discovery.dns.validador.targets
+  forward_to = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.scrape "negocio" {
+  job_name   = "ms-negocio"
+  targets    = discovery.dns.negocio.targets
+  forward_to = [prometheus.remote_write.central.receiver]
+}
+
+prometheus.remote_write "central" {
+  endpoint {
+    url = sys.env("PROMETHEUS_URL")
+  }
+}

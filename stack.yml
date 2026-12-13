@@ -1,0 +1,238 @@
+# Stack de Docker Swarm del examen (F5). Lo despliega infra/scripts/desplegar.ps1 en el manager.
+#   docker stack deploy --with-registry-auth -c stack.yml examen
+# Kafka (2 EC2) y PostgreSQL (RDS) quedan FUERA de Swarm: aqui solo hay servicios sin estado local persistente.
+# Ningun servicio usa build: las imagenes vienen de ECR con etiqueta = hash de git (nunca latest).
+# Prueba local en un Swarm de un nodo: infra/local/probar-stack.ps1 (ver infra/README.md).
+
+x-despliegue: &despliegue
+  replicas: ${REPLICAS:-2}
+  placement:
+    # Las tareas corren en workers; el manager queda en Drain.
+    constraints: ["node.role==${ROL_TAREAS:-worker}"]
+  restart_policy:
+    condition: any
+    delay: 5s
+  rollback_config:
+    parallelism: 1
+    order: stop-first
+
+x-actualizacion-sin-corte: &sin-corte
+  parallelism: 1
+  delay: 10s
+  order: start-first
+  failure_action: rollback
+  monitor: 45s
+
+# Kafka Streams: se detiene la tarea antes de crear la nueva. Sin volumen: el estado se restaura del changelog.
+x-actualizacion-procesador: &procesador
+  parallelism: 1
+  delay: 10s
+  order: stop-first
+  failure_action: rollback
+  monitor: 45s
+
+x-kafka: &kafka
+  KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:?}
+  RAW_TOPIC: ventas-raw
+  VALIDATED_TOPIC: ventas-validadas
+  PROCESSED_TOPIC: ventas-procesadas
+  AGG_TOPIC: ventas-agregadas
+  DLQ_TOPIC: ventas-raw-dlq
+  REJECTED_TOPIC: ventas-rechazadas
+  LATE_TOPIC: ventas-tardias
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  front:
+    image: ${REGISTRO:?}/frontend:${TAG:?}
+    environment:
+      AUTH_MODE: entra
+      API_BASE: ${API_BASE:?}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:?}
+      ENTRA_SPA_CLIENT_ID: ${ENTRA_SPA_CLIENT_ID:?}
+      ENTRA_API_CLIENT_ID: ${ENTRA_API_CLIENT_ID:?}
+    # Publicado para el ALB publico.
+    ports:
+      - {target: 8080, published: 8080, protocol: tcp, mode: ingress}
+    networks: [front-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    logging: *logs
+    deploy:
+      <<: *despliegue
+      update_config: *sin-corte
+      resources:
+        limits: {cpus: "0.25", memory: 96M}
+        reservations: {cpus: "0.05", memory: 32M}
+
+  bff:
+    image: ${REGISTRO:?}/bff:${TAG:?}
+    environment:
+      CRUD_URL: http://crud:8080
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:?}
+      ENTRA_API_CLIENT_ID: ${ENTRA_API_CLIENT_ID:?}
+    # Publicado SOLO para el ALB interno (el SG de Swarm admite 8081 unicamente desde ese balanceador).
+    ports:
+      - {target: 8081, published: 8081, protocol: tcp, mode: ingress}
+    networks: [back-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8091/actuator/health/liveness >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 90s
+      retries: 6
+    logging: *logs
+    deploy:
+      <<: *despliegue
+      update_config: *sin-corte
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+        reservations: {cpus: "0.10", memory: 256M}
+
+  crud:
+    image: ${REGISTRO:?}/crud:${TAG:?}
+    environment:
+      <<: *kafka
+      DB_HOST: ${DB_HOST:?}
+      DB_NAME: ventas
+      DB_USER: ventas
+      GROUP_ID: ms-crud
+    secrets:
+      - {source: db_password, target: db_password}
+    networks: [back-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/liveness >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 120s
+      retries: 6
+    logging: *logs
+    deploy:
+      <<: *despliegue
+      update_config: *sin-corte
+      resources:
+        limits: {cpus: "1.0", memory: 640M}
+        reservations: {cpus: "0.10", memory: 320M}
+
+  ms-validador:
+    image: ${REGISTRO:?}/ms-validador:${TAG:?}
+    environment:
+      <<: *kafka
+      GROUP_ID: ms-validador
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -javaagent:/opt/jmx/jmx_prometheus_javaagent.jar=9408:/opt/jmx/config.yml
+    networks: [back-net]
+    healthcheck:
+      # Sano solo si hay al menos un hilo de Streams vivo.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9408/metrics | grep -Eq '^kafka_streams_stream_metrics_alive_stream_threads[{].*[}] [1-9]' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 6
+    logging: *logs
+    deploy:
+      <<: *despliegue
+      update_config: *procesador
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+        reservations: {cpus: "0.10", memory: 256M}
+
+  ms-negocio:
+    image: ${REGISTRO:?}/ms-negocio:${TAG:?}
+    environment:
+      <<: *kafka
+      GROUP_ID: ms-negocio
+      WINDOW_SECONDS: "60"
+      WINDOW_GRACE_SECONDS: "30"
+      DEDUP_RETENTION_HOURS: "24"
+      MAX_SALE_TOTAL_CLP: "10000000"
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -javaagent:/opt/jmx/jmx_prometheus_javaagent.jar=9407:/opt/jmx/config.yml
+    networks: [back-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9407/metrics | grep -Eq '^kafka_streams_stream_metrics_alive_stream_threads[{].*[}] [1-9]' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 6
+    logging: *logs
+    deploy:
+      <<: *despliegue
+      update_config: *procesador
+      resources:
+        limits: {cpus: "1.0", memory: 640M}
+        reservations: {cpus: "0.10", memory: 320M}
+
+  # Logs: un agente por nodo activo (el manager en Drain no ejecuta tareas) que envia los contenedores a Loki.
+  alloy-logs:
+    image: grafana/alloy:v1.21.3
+    command: [run, --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    environment:
+      LOKI_URL: ${LOKI_URL:?}
+    configs:
+      - {source: alloy-logs, target: /etc/alloy/config.alloy}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [back-net]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/12345' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    logging: *logs
+    deploy:
+      mode: global
+      restart_policy: {condition: any, delay: 5s}
+      update_config: {parallelism: 1, order: stop-first}
+      rollback_config: {parallelism: 1, order: stop-first}
+      resources:
+        limits: {cpus: "0.25", memory: 192M}
+        reservations: {cpus: "0.05", memory: 64M}
+
+  # Metricas: UNA sola replica (si fuera global, cada agente leeria todas las tareas y duplicaria las series).
+  alloy-metrics:
+    image: grafana/alloy:v1.21.3
+    command: [run, --storage.path=/var/lib/alloy/data, /etc/alloy/config.alloy]
+    environment:
+      PROMETHEUS_URL: ${PROMETHEUS_URL:?}
+    configs:
+      - {source: alloy-metrics, target: /etc/alloy/config.alloy}
+    networks: [back-net]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/12345' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    logging: *logs
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==${ROL_TAREAS:-worker}"]
+      restart_policy: {condition: any, delay: 5s}
+      update_config: {parallelism: 1, order: stop-first}
+      rollback_config: {parallelism: 1, order: stop-first}
+      resources:
+        limits: {cpus: "0.25", memory: 192M}
+        reservations: {cpus: "0.05", memory: 64M}
+
+networks:
+  front-net: {driver: overlay}
+  back-net: {driver: overlay}
+
+secrets:
+  # Los crea el script de despliegue desde Secrets Manager. Un secreto de Docker no se modifica: otra clave, otro nombre.
+  db_password:
+    external: true
+    name: ${DB_SECRET:?}
+
+configs:
+  alloy-logs:
+    file: ./infra/alloy/logs.alloy
+    name: alloy-logs-${CONFIG_VERSION:-v1}
+  alloy-metrics:
+    file: ./infra/alloy/metrics.alloy
+    name: alloy-metrics-${CONFIG_VERSION:-v1}

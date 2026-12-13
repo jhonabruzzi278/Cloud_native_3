@@ -1,0 +1,120 @@
+
+==========================================================================================
+docker stack deploy (stack.yml + complemento local)
+==========================================================================================
+  fecha: 2026-12-13T20:29:34Z  commit: 2faf6eb
+  Creating network examen_back-net
+  Creating network examen_front-net
+  Creating config alloy-metrics-v1
+  Creating config alloy-logs-v1
+  Creating service examen_crud
+  Creating service examen_kafka-1
+  Creating service examen_topics
+  Creating service examen_postgres
+  Creating service examen_alloy-logs
+  Creating service examen_alloy-metrics
+  Creating service examen_idp-dev
+  Creating service examen_kafka-2
+  Creating service examen_loki
+  Creating service examen_zookeeper
+  Creating service examen_ms-validador
+  Creating service examen_prometheus
+  Creating service examen_bff
+  Creating service examen_front
+  Creating service examen_ms-negocio
+  OK    stack.yml es valido y se despliega
+
+==========================================================================================
+SW-03 · servicios y replicas
+==========================================================================================
+  examen_alloy-logs  global  1/1  grafana/alloy:v1.21.3
+  examen_alloy-metrics  replicated  1/1  grafana/alloy:v1.21.3
+  examen_bff  replicated  2/2  dsy1107/bff:local
+  examen_crud  replicated  2/2  dsy1107/crud:local
+  examen_front  replicated  2/2  dsy1107/frontend:local
+  examen_idp-dev  replicated  1/1  nginx:1.30-alpine
+  examen_kafka-1  replicated  1/1  confluentinc/cp-kafka:7.6.14
+  examen_kafka-2  replicated  1/1  confluentinc/cp-kafka:7.6.14
+  examen_loki  replicated  1/1  grafana/loki:3.7.0
+  examen_ms-negocio  replicated  2/2  dsy1107/ms-negocio:local
+  examen_ms-validador  replicated  2/2  dsy1107/ms-validador:local
+  examen_postgres  replicated  1/1  postgres:16.16-alpine
+  examen_prometheus  replicated  1/1  prom/prometheus:v3.5.0
+  examen_topics  replicated  0/1  confluentinc/cp-kafka:7.6.14
+  examen_zookeeper  replicated  1/1  confluentinc/cp-zookeeper:7.6.14
+  OK    los 7 servicios de la aplicacion llegan a N/N (healthcheck incluido)
+
+==========================================================================================
+SW-03 · politicas por servicio
+==========================================================================================
+  front         update=start-first rollback=stop-first  mem=32/96 MB healthcheck=True
+  OK    front: healthcheck, limites y reservas
+  bff           update=start-first rollback=stop-first  mem=256/512 MB healthcheck=True
+  OK    bff: healthcheck, limites y reservas
+  crud          update=start-first rollback=stop-first  mem=320/640 MB healthcheck=True
+  OK    crud: healthcheck, limites y reservas
+  ms-validador  update=stop-first  rollback=stop-first  mem=256/512 MB healthcheck=True
+  OK    ms-validador: healthcheck, limites y reservas
+  ms-negocio    update=stop-first  rollback=stop-first  mem=320/640 MB healthcheck=True
+  OK    ms-negocio: healthcheck, limites y reservas
+
+==========================================================================================
+SW-04 · puertos publicados
+==========================================================================================
+  front : 8080->8080 (ingress)
+  bff : 8081->8081 (ingress)
+  crud : ninguno
+  ms-validador : ninguno
+  ms-negocio : ninguno
+  alloy-logs : ninguno
+  alloy-metrics : ninguno
+  OK    solo front (8080) y bff (8081) publican puertos
+  OK    front responde en 8080
+  OK    ruta de salud del ALB interno (8081) responde 200
+
+==========================================================================================
+Compra a traves del stack: token de desarrollo -> bff -> crud -> Kafka -> procesadores -> PostgreSQL
+==========================================================================================
+  checkout -> PENDING orden=17703391-4fcb-48f8-9c9b-1cf24ba3d45f
+  seguimiento -> PROCESSED tras 4 s
+  OK    la venta llega a PROCESSED dentro de Swarm
+
+==========================================================================================
+Actualizacion sin corte del frontend (start-first)
+==========================================================================================
+  peticiones durante la actualizacion: 285, fallidas: 0
+  OK    ninguna peticion falla mientras se reemplazan las tareas
+
+==========================================================================================
+SW-07 · reemplazar las tareas de ms-negocio: restaura estado y el lag vuelve a 0
+==========================================================================================
+  lineas 'restauracion terminada': 16 (con registros restaurados: 4)
+    INFO cl.duoc.ventas.negocio.RestoreLogger - restauracion terminada store=ventas-por-tienda changelog=ms-negocio-ventas-por-tienda-changelog-3 registros=1
+    INFO cl.duoc.ventas.negocio.RestoreLogger - restauracion terminada store=cierre-de-ventana-store changelog=ms-negocio-cierre-de-ventana-store-changelog-3 registros=1
+    INFO cl.duoc.ventas.negocio.RestoreLogger - restauracion terminada store=tiempo-observado changelog=ms-negocio-tiempo-observado-changelog-3 registros=1
+    INFO cl.duoc.ventas.negocio.RestoreLogger - restauracion terminada store=event-ids-vistos changelog=ms-negocio-event-ids-vistos-changelog-0 registros=1
+  OK    las tareas nuevas restauran registros desde el changelog
+  lag total del grupo ms-negocio: 0
+  OK    lag 0 despues del reemplazo
+
+==========================================================================================
+Kafka: replicacion de los topicos internos (INF-05)
+==========================================================================================
+  Topic: __transaction_state PartitionCount: 50 ReplicationFactor: 2 
+  Topic: __consumer_offsets PartitionCount: 50 ReplicationFactor: 2 
+
+==========================================================================================
+Logs y metricas por Alloy
+==========================================================================================
+  up job=prometheus: 1 replica(s)
+  up job=ms-validador: 2 replica(s)
+  up job=bff: 2 replica(s)
+  up job=crud: 2 replica(s)
+  up job=ms-negocio: 2 replica(s)
+  OK    Prometheus recibe los 4 jobs de la aplicacion por remote_write
+  Loki, etiqueta service: examen_alloy-logs, examen_alloy-metrics, examen_bff, examen_crud, examen_front, examen_idp-dev, examen_kafka-1, examen_kafka-2, examen_loki, examen_ms-negocio, examen_ms-validador, examen_postgres, examen_prometheus, examen_topics, examen_zookeeper
+  OK    Loki recibe los logs de los 4 servicios
+
+==========================================================================================
+Resultado: TODO OK
+==========================================================================================

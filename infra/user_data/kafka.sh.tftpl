@@ -1,0 +1,61 @@
+#!/bin/bash
+# Kafka nodo ${nodo}. Log: /var/log/user-data.log
+set -euo pipefail
+exec > >(tee -a /var/log/user-data.log /dev/console) 2>&1
+hostnamectl set-hostname kafka-0${nodo}
+
+# Volumen de datos: se formatea solo si está vacío.
+DISCO=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volumen_id}
+for i in $(seq 1 60); do [ -e "$DISCO" ] && break; sleep 5; done
+blkid "$DISCO" >/dev/null 2>&1 || mkfs -t xfs "$DISCO"
+mkdir -p /srv/kafka
+grep -q ' /srv/kafka ' /etc/fstab || echo "UUID=$(blkid -s UUID -o value "$DISCO") /srv/kafka xfs defaults,nofail 0 2" >> /etc/fstab
+mount -a
+mkdir -p /srv/kafka/data /srv/kafka/zk-data /srv/kafka/zk-log /opt/jmx
+chown -R 1000:1000 /srv/kafka
+
+dnf install -y docker
+systemctl enable --now docker
+curl -fsSL -o /opt/jmx/jmx.jar \
+  https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/1.0.1/jmx_prometheus_javaagent-1.0.1.jar
+printf 'rules:\n  - pattern: ".*"\n' > /opt/jmx/config.yml
+%{ if nodo == 1 }
+docker run -d --name zookeeper --restart unless-stopped --network host \
+  -v /srv/kafka/zk-data:/var/lib/zookeeper/data -v /srv/kafka/zk-log:/var/lib/zookeeper/log -v /opt/jmx:/opt/jmx:ro \
+  -e ZOOKEEPER_CLIENT_PORT=2181 -e ZOOKEEPER_TICK_TIME=2000 \
+  --entrypoint bash confluentinc/cp-zookeeper:7.6.14 \
+  -c 'export KAFKA_OPTS="-javaagent:/opt/jmx/jmx.jar=9405:/opt/jmx/config.yml"; exec /etc/confluent/docker/run'
+%{ endif }
+# Misma configuración de replicación que services/compose.yaml (INF-05): con 2 brokers, los valores por defecto de
+# los tópicos internos (3, 2, 3) impedirían crear offsets y transacciones.
+docker run -d --name kafka --restart unless-stopped --network host \
+  -v /srv/kafka/data:/var/lib/kafka/data -v /opt/jmx:/opt/jmx:ro \
+  -e KAFKA_BROKER_ID=${nodo} \
+  -e KAFKA_ZOOKEEPER_CONNECT=${ips[0]}:2181 \
+  -e KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092 \
+  -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://${ip_propia}:9092 \
+  -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=2 \
+  -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=2 \
+  -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
+  -e KAFKA_DEFAULT_REPLICATION_FACTOR=2 \
+  -e KAFKA_MIN_INSYNC_REPLICAS=1 \
+  -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
+  -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false \
+  -e KAFKA_HEAP_OPTS="-Xms256m -Xmx768m" \
+  --entrypoint bash confluentinc/cp-kafka:7.6.14 \
+  -c 'export KAFKA_OPTS="-javaagent:/opt/jmx/jmx.jar=9404:/opt/jmx/config.yml"; exec /etc/confluent/docker/run'
+%{ if nodo == 1 }
+# Tópicos (RF=2): se reintenta hasta que los dos brokers estén registrados.
+cat > /opt/crear-topicos.sh <<'TOPICOS'
+${topicos}
+TOPICOS
+for intento in $(seq 1 90); do
+  if docker run --rm --network host -e BOOTSTRAP=${ips[0]}:9092,${ips[1]}:9092 -v /opt/crear-topicos.sh:/t.sh:ro \
+      --entrypoint bash confluentinc/cp-kafka:7.6.14 /t.sh; then
+    echo "topicos creados"; exit 0
+  fi
+  echo "brokers aun no disponibles (intento $intento)"; sleep 10
+done
+echo "no se pudieron crear los topicos" >&2
+exit 1
+%{ endif }

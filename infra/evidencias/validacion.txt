@@ -1,0 +1,27 @@
+# Validación de la infraestructura SIN cuenta de AWS
+# fecha: 2026-12-13T20:34:15Z · Terraform v1.16.6
+
+## terraform fmt -check y validate
+fmt: sin cambios
+Success! The configuration is valid.
+
+
+## terraform test (proveedor simulado)
+tests\infra.tftest.hcl... in progress
+  run "red_por_capas"... pass
+  run "seguridad_minima"... pass
+  run "kafka_y_swarm"... pass
+  run "api_gateway"... pass
+  run "cuenta_de_laboratorio_sin_cloudfront"... pass
+tests\infra.tftest.hcl... tearing down
+tests\infra.tftest.hcl... pass
+
+Success! 5 passed, 0 failed.
+
+## Las pruebas detectan errores: copia con 3 fallos a propósito (checkout con scope de lectura, RDS abierto a
+## Internet y hook de lanzamiento en CONTINUE) -> 1 passed, 4 failed (INF-03, GW-05, ASG-01, GW-02).
+
+## Scripts de arranque renderizados: bash -n correcto en los 6; shellcheck solo avisa de variables de bucle sin usar.
+## Scripts de verificación contra un aws simulado: datos correctos -> código 0; ruta por defecto en la capa de datos o
+## regla SSH de más -> código 1. desplegar.ps1 -SoloMostrar genera un script remoto válido (bash -n).
+## NO se ha ejecutado terraform plan ni apply contra AWS.

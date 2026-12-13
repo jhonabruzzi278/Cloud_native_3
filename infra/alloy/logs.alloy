@@ -1,0 +1,34 @@
+// Logs de las tareas de Swarm de este nodo -> Loki (EC2 de monitoreo).
+discovery.docker "nodo" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "tareas" {
+  targets = discovery.docker.nodo.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_swarm_task_name"]
+    target_label  = "task"
+  }
+}
+
+loki.source.docker "tareas" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.tareas.output
+  forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}
