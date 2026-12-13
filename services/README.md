@@ -1,7 +1,8 @@
-# Servicios · MS CRUD y pipeline Kafka dividido en dos microservicios
+# Servicios · SPA, BFF, MS CRUD y pipeline Kafka
 
 | Servicio | Responsabilidad | Entrada → salida | Pruebas |
 | --- | --- | --- | --- |
+| [frontend](frontend) | SPA React: carrito, mis compras, panel y diagnóstico. Login Entra ID (Auth Code + PKCE). | navegador → `/bff/*` | 18 |
 | [bff](bff) | Contrato de vistas para la SPA. Vuelve a verificar el access token de Entra ID; `customerId` = claim `oid`. Sin Kafka ni BD. | `/bff/*` → API del CRUD | 38 |
 | [crud](crud) | Estado de cada venta en PostgreSQL. Checkout → `PENDING` + Outbox en una transacción; cierra la venta con los resultados. | `POST /api/ordenes` → `ventas-raw` · `ventas-procesadas` + `ventas-rechazadas` → `PROCESSED`/`REJECTED` | 12 + 18 IT |
 | [ms-validador](ms-validador) | Valida y normaliza el contrato de venta. Sin estado. | `ventas-raw` → `ventas-validadas` · `ventas-raw-dlq` + `ventas-rechazadas` | 8 |
@@ -44,6 +45,9 @@ un proveedor de tokens de desarrollo (perfil `dev-idp`) y deja la salida en
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\probar-bff-e2e.ps1
 ```
+
+La SPA va en el perfil `web` (incluye el BFF) y queda en http://localhost:5173; cómo correrla con o sin Entra ID:
+[frontend/README.md](frontend/README.md). Evidencias: [06](evidencias/06-frontend-pruebas.txt) y [07](evidencias/07-frontend-navegador.txt).
 
 El modo `escenarios` publica la secuencia controlada (4 inválidos, 1 duplicado, 1 tardío dentro de gracia y 1 fuera).
 Resultado esperado y verificado, guardado en [evidencias/01-pipeline-dividido.txt](evidencias/01-pipeline-dividido.txt):

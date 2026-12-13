@@ -167,7 +167,7 @@ services:
   bff:
     image: dsy1107-bff:local
     build: ./bff
-    profiles: [bff]
+    profiles: [bff, web]
     depends_on:
       crud:
         condition: service_healthy
@@ -182,6 +182,27 @@ services:
       BFF_CORS_ORIGINS: ${BFF_CORS_ORIGINS:-http://localhost:5173}
     ports:
       - "${BFF_PORT:-8081}:8081"
+  # SPA (perfil web): carrito, mis compras, panel y diagnostico. http://localhost:5173
+  # Con Entra ID real: ENTRA_TENANT_ID, ENTRA_SPA_CLIENT_ID y ENTRA_API_CLIENT_ID en services/.env.
+  # Sin tenant (desarrollo): ver services/frontend/README.md (AUTH_MODE=dev + scripts/idp-dev.mjs).
+  frontend:
+    image: dsy1107-frontend:local
+    build:
+      context: ./frontend
+      args:
+        VITE_DEV_AUTH: ${VITE_DEV_AUTH:-false}
+    profiles: [web]
+    depends_on: [bff]
+    environment:
+      AUTH_MODE: ${AUTH_MODE:-entra}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_SPA_CLIENT_ID: ${ENTRA_SPA_CLIENT_ID:-}
+      ENTRA_API_CLIENT_ID: ${ENTRA_API_CLIENT_ID:-}
+      # En AWS es la URL de API Gateway.
+      API_BASE: ${API_BASE:-http://localhost:8081}
+      DEV_TOKEN_URL: ${DEV_TOKEN_URL:-}
+    ports:
+      - "127.0.0.1:${FRONT_PORT:-5173}:8080"
   # Proveedor de tokens de DESARROLLO (perfil dev-idp): solo sirve un JWKS publico que genera el script de prueba
   # del BFF. Nunca se despliega: en AWS el BFF verifica contra Entra ID.
   idp-dev:

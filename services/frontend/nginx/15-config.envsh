@@ -1,0 +1,36 @@
+#!/bin/sh
+# Escribe /config.js y los orígenes de la CSP a partir de variables de entorno (nada de esto es secreto).
+set -e
+AUTH_MODE="${AUTH_MODE:-entra}"
+
+requerir() {
+  eval "valor=\${$1:-}"
+  if [ -z "$valor" ]; then echo "frontend: falta la variable $1 (AUTH_MODE=$AUTH_MODE)" >&2; exit 1; fi
+  # Solo GUID y URLs: nada que pueda romper el JavaScript o la cabecera.
+  case "$valor" in *[!A-Za-z0-9:/._-]*) echo "frontend: $1 tiene caracteres no permitidos" >&2; exit 1;; esac
+}
+origen() { echo "$1" | sed -E 's#^(https?://[^/]+).*#\1#'; }
+
+requerir API_BASE
+if [ "$AUTH_MODE" = "dev" ]; then
+  requerir DEV_TOKEN_URL
+else
+  requerir ENTRA_TENANT_ID
+  requerir ENTRA_SPA_CLIENT_ID
+  requerir ENTRA_API_CLIENT_ID
+fi
+
+export API_ORIGIN="$(origen "$API_BASE")"
+export DEV_TOKEN_ORIGIN=""
+[ "$AUTH_MODE" = "dev" ] && DEV_TOKEN_ORIGIN="$(origen "$DEV_TOKEN_URL")"
+
+cat > /usr/share/nginx/html/config.js <<FIN
+window.__CONFIG__ = {
+  authMode: "$AUTH_MODE",
+  apiBase: "$API_BASE",
+  tenantId: "${ENTRA_TENANT_ID:-}",
+  clientId: "${ENTRA_SPA_CLIENT_ID:-}",
+  apiClientId: "${ENTRA_API_CLIENT_ID:-}",
+  devTokenUrl: "${DEV_TOKEN_URL:-}"
+};
+FIN

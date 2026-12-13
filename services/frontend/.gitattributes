@@ -1,0 +1,2 @@
+*.envsh text eol=lf
+*.template text eol=lf

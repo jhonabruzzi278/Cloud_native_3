@@ -1,0 +1,44 @@
+# SPA (F3): pruebas, imagen de producción y configuración obligatoria
+# fecha: 2026-12-13T20:10:39Z · desde services/
+
+## docker build de producción (VITE_DEV_AUTH=false): pruebas + build + verificar-bundle
+ Test Files  3 passed (3)
+bundle correcto: 9 archivos revisados, sin hosts internos ni secretos
+
+## Sin configuración de Entra ID el contenedor no arranca
+frontend: falta la variable ENTRA_TENANT_ID (AUTH_MODE=entra)
+código de salida: 1
+
+## Con configuración (GUID de ejemplo): config.js y CSP
+window.__CONFIG__ = {
+  authMode: "entra",
+  apiBase: "https://api.example.test",
+  tenantId: "00000000-0000-0000-0000-000000000001",
+  clientId: "00000000-0000-0000-0000-000000000002",
+  apiClientId: "00000000-0000-0000-0000-000000000003",
+  devTokenUrl: ""
+};
+Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.example.test https://login.microsoftonline.com ; img-src 'self' data:; frame-src https://login.microsoftonline.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'
+redirect.html 200
+
+## vitest
+ ✓ test/api.test.js > cliente de la API > manda el access token como Bearer y la Idempotency-Key en el checkout 3ms
+ ✓ test/api.test.js > cliente de la API > ante un 401 renueva el token una vez; si sigue, reautentica 1ms
+ ✓ test/api.test.js > cliente de la API > muestra el detalle problem+json y no reintenta un 503 1ms
+ ✓ test/api.test.js > cliente de la API > sin sesión no llama a la API 1ms
+ ✓ test/api.test.js > FE-04: consulta del panel > no tiene parámetro de estado y omite filtros vacíos 0ms
+ ✓ test/api.test.js > FE-04: consulta del panel > incluye el día "hasta" completo 2ms
+ ✓ test/carrito.test.js > FE-03: carrito > suma, acota cantidades y quita líneas 2ms
+ ✓ test/carrito.test.js > FE-03: carrito > respeta el máximo de líneas del contrato 1ms
+ ✓ test/carrito.test.js > FE-03: carrito > el pedido no lleva precios ni identidad 1ms
+ ✓ test/carrito.test.js > FE-03: carrito > reintentar la misma compra reutiliza la Idempotency-Key; cambiarla genera otra 5ms
+ ✓ test/carrito.test.js > seguimiento de la orden > consulta cada 3 s hasta que deja de estar PENDING 3ms
+ ✓ test/carrito.test.js > seguimiento de la orden > sigue tras un fallo pasajero y se detiene al salir de la pantalla 1ms
+ ✓ test/auth.test.js > Entra ID > usa el tenant propio, el redirect puente y sessionStorage, sin secreto 2ms
+ ✓ test/auth.test.js > Entra ID > pide los scopes de la API propia 1ms
+ ✓ test/auth.test.js > Entra ID > FE-02: entrega el access token, nunca el ID token 1ms
+ ✓ test/auth.test.js > Entra ID > FE-05: si hace falta interacción, redirige a iniciar sesión 0ms
+ ✓ test/auth.test.js > configuración y claims > dice qué falta según el modo 1ms
+ ✓ test/auth.test.js > configuración y claims > decodifica el payload en UTF-8 para mostrarlo 0ms
+ Test Files  3 passed (3)
+      Tests  18 passed (18)

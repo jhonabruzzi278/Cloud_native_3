@@ -1,0 +1,17 @@
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+  server_tokens off;
+
+  # Solo se puede hablar con la API, con Entra ID y (en desarrollo) con el emisor de tokens de prueba.
+  add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ${API_ORIGIN} https://login.microsoftonline.com ${DEV_TOKEN_ORIGIN}; img-src 'self' data:; frame-src https://login.microsoftonline.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "no-referrer" always;
+
+  location = /health { access_log off; default_type text/plain; return 200 "ok\n"; }
+  location = /config.js { expires -1; }
+  location /assets/ { expires 1y; try_files $uri =404; }
+  # El retorno del login llega con el código en la URL: no se registra.
+  location = /redirect.html { access_log off; expires -1; }
+  location / { expires -1; try_files $uri /index.html; }
+}

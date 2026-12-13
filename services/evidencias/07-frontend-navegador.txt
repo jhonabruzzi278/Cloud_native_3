@@ -1,0 +1,20 @@
+# SPA (F3): recorrido en el navegador contra el BFF, el CRUD y el pipeline Kafka reales, en local
+# 2026-12-13. Tokens del emisor de DESARROLLO (no es Entra ID). Comprobado a mano con el navegador integrado.
+
+OK  Login como Cliente A; catálogo de 9 productos en 3 categorías.
+OK  FE-03  Carrito: 2 x Polera y 3 x Notebook. Orden $11.999.980 en estado PARTIAL tras el seguimiento:
+           Polera PROCESSED (47da9e6b-7968-409e-9070-542d482d5e21)
+           Notebook REJECTED "El monto supera el máximo permitido por venta" (9f107760-5de6-4c01-b177-8ca072e6ef01)
+OK  FE-04  Panel: 14 ventas, ninguna PENDING ni REJECTED; la del notebook no aparece.
+OK         Mis compras e historial: PENDING (compra registrada) -> PROCESSED (procesamiento de ventas).
+OK  EN-01  (con token de desarrollo) Diagnóstico: aud, iss, scp "ventas.crear ventas.leer", exp, oid.
+OK         Cliente B no ve las compras de A.
+OK  FE-08  CRUD detenido al confirmar: mensaje de error y el carrito se conserva. Al volver el CRUD, reintentar
+           registró UNA sola compra (misma Idempotency-Key).
+OK         Móvil (375 px): sin desborde de la página; las tablas se desplazan en horizontal.
+OK  FE-01  Imagen de producción con GUID de ejemplo, botón "Iniciar sesión con Microsoft": la petición a
+           login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize lleva response_type=code,
+           code_challenge_method=S256, redirect_uri=<origen>/redirect.html y los scopes api://<api>/ventas.*.
+
+PENDIENTE  Login completo y access token real de Entra ID (falta el tenant, decisión D7): EN-01, FE-01, FE-02.
+PENDIENTE  FE-05 contra API Gateway (401 sin token): depende de F5.

@@ -1,0 +1,23 @@
+{
+  "name": "frontend-ventas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "verificar-bundle": "node scripts/verificar-bundle.mjs"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "5.31.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
