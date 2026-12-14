@@ -9,6 +9,9 @@ x-despliegue: &despliegue
   placement:
     # Las tareas corren en workers; el manager queda en Drain.
     constraints: ["node.role==${ROL_TAREAS:-worker}"]
+    # Las réplicas de cada servicio se reparten entre los workers: si uno cae, queda la otra.
+    preferences:
+      - spread: node.id
   restart_policy:
     condition: any
     delay: 5s

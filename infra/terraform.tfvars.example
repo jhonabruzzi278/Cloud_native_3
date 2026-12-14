@@ -7,7 +7,8 @@ entra_tenant_id     = "00000000-0000-0000-0000-000000000000"
 entra_api_client_id = "00000000-0000-0000-0000-000000000000"
 entra_spa_client_id = "00000000-0000-0000-0000-000000000000"
 
-# Cuentas de laboratorio que no permiten crear roles IAM:
+# Cuentas de laboratorio (AWS Academy): credenciales temporales por variables de entorno (aws_profile = null),
+# db_storage_type = "gp2" y, como no permiten crear roles IAM:
 # instance_profile_name = "LabInstanceProfile"
 # events_role_arn       = "arn:aws:iam::<cuenta>:role/LabRole"
 

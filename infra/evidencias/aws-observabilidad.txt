@@ -1,0 +1,15 @@
+# Observabilidad en AWS · 2026-12-13T22:28:22Z
+## Prometheus: targets arriba por job (Kafka por scrape; servicios de Swarm por remote_write de Alloy)
+  kafka-brokers 2
+  zookeeper 1
+  bff 2
+  crud 2
+  ms-validador 2
+  ms-negocio 2
+## Loki: servicios que envian logs
+  examen_alloy-logs, examen_alloy-metrics, examen_bff, examen_crud, examen_front, examen_ms-negocio, examen_ms-validador
+## Metricas propias del CRUD en Prometheus
+  outbox_publicados_total 35
+  ventas_creadas_total 30
+  ventas_transicion_total 64
+

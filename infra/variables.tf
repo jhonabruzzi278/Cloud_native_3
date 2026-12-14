@@ -93,6 +93,12 @@ variable "db_instance_class" {
   default = "db.t3.micro"
 }
 
+variable "db_storage_type" {
+  description = "gp3 en una cuenta normal; los laboratorios de AWS Academy solo admiten gp2 en RDS."
+  type        = string
+  default     = "gp3"
+}
+
 variable "worker_min_size" {
   type    = number
   default = 1

@@ -1,0 +1,10 @@
+# Rutas por subred · VPC vpc-0c74f813dcb9f4c38 · 2026-12-13 21:45:24Z
+
+OK    publica  10.20.0.0/24     us-east-1a   subnet-06c1785a6a9bc9c51 rtb-05e139680e5081783 0.0.0.0/0 -> igw-0c0ec526042ed377c
+OK    publica  10.20.1.0/24     us-east-1b   subnet-063cd94d1d3fe2869 rtb-05e139680e5081783 0.0.0.0/0 -> igw-0c0ec526042ed377c
+OK    app      10.20.10.0/24    us-east-1a   subnet-05c03056e3e75ee0a rtb-08e2a2e5a5e1270ee 0.0.0.0/0 -> nat-01e6a05fb8dfeb437
+OK    app      10.20.11.0/24    us-east-1b   subnet-09049b562d9544403 rtb-08e2a2e5a5e1270ee 0.0.0.0/0 -> nat-01e6a05fb8dfeb437
+OK    datos    10.20.20.0/24    us-east-1a   subnet-0b81395caf3acfaf4 rtb-09652f5c2814a3fd7 0.0.0.0/0 -> sin ruta por defecto
+OK    datos    10.20.21.0/24    us-east-1b   subnet-03b1e0dffb6c8c424 rtb-09652f5c2814a3fd7 0.0.0.0/0 -> sin ruta por defecto
+
+Resultado: TODO OK

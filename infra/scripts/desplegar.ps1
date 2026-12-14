@@ -44,7 +44,7 @@ docker secret inspect "`$DB_SECRET" >/dev/null 2>&1 ||
   aws secretsmanager get-secret-value --region $region --secret-id '$secreto' --query SecretString --output text |
   python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["password"])' | docker secret create "`$DB_SECRET" - >/dev/null
 $exportar
-docker stack deploy --with-registry-auth --detach=true -c stack.yml $proyecto
+docker stack deploy --with-registry-auth -c stack.yml $proyecto
 # Los workers nuevos descargan estas imágenes antes de entrar en servicio.
 aws ssm put-parameter --region $region --name /$proyecto/imagenes --type String --overwrite \
   --value "`$(docker stack services $proyecto --format '{{.Image}}' | grep '\.dkr\.ecr\.' | sort -u | tr '\n' ' ')" >/dev/null

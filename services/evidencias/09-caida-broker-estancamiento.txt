@@ -1,0 +1,93 @@
+# Estancamiento intermitente de ms-negocio al caer un broker (hallazgo abierto)
+# De 9 caídas de kafka-2 en este equipo (2026-12-13), el pipeline se recuperó solo en 7 y en 2 quedó detenido hasta
+# que el broker volvió. Nunca se perdió ni se duplicó una venta. Causa no determinada: en los casos fallidos el consumidor
+# de ms-negocio perdió a su coordinador de grupo (kafka-2) y no registró otro hasta el retorno.
+#
+#   caída | cómo            | resultado
+#   1     | stop            | procesó en 35 s
+#   2     | stop            | DETENIDO más de 181 s (salida completa de esa corrida abajo)
+#   3     | stop            | DETENIDO más de 105 s; el grupo quedó sin miembros
+#   4     | stop            | procesó en 33 s
+#   5     | stop            | procesó en 10 s
+#   6     | stop            | procesó en 30 s
+#   7     | pause (colgado) | procesó en 93 s
+#   8     | pause (colgado) | procesó en 36 s (tras reiniciar ZooKeeper y kafka-1)
+#   9     | stop            | procesó en 48 s (tras reiniciar ZooKeeper y kafka-1)
+#
+# Límites de la observación: un solo equipo con Docker Desktop (al detener un contenedor desaparece su nombre DNS, lo
+# que no ocurre igual en EC2 con IP privadas) y una sola instancia de ms-negocio (en stack.yml hay 2).
+# El healthcheck de stack.yml (hilos de Streams vivos) NO detecta este estado.
+
+
+====================================================================================================
+Kafka: caída y recuperación (2 brokers + 1 ZooKeeper, RF=2, min.insync.replicas=1, acks=all)
+====================================================================================================
+  fecha:  2026-12-13T20:52:43Z   commit: ab5935a
+  cliente de la prueba: caida-827894dd9d
+  Lectura del lag: en tópicos escritos en transacciones (exactly_once_v2) queda 1 por partición aunque no haya
+  nada pendiente: es el marcador COMMIT, que ocupa un offset y no es un mensaje. Por eso ms-crud muestra 6.
+
+====================================================================================================
+A0 · Antes (todo sano)
+====================================================================================================
+  OK    10 compras aceptadas y PROCESSED en 4 s
+  ventas-raw:
+    Topic: ventas-raw Partition: 0 Leader: 2 Replicas: 2,1 Isr: 2,1
+    Topic: ventas-raw Partition: 1 Leader: 2 Replicas: 1,2 Isr: 2,1
+    Topic: ventas-raw Partition: 2 Leader: 2 Replicas: 2,1 Isr: 2,1
+    Topic: ventas-raw Partition: 3 Leader: 2 Replicas: 1,2 Isr: 2,1
+  particiones subreplicadas: 0   lag: ms-validador=0 ms-negocio=0 ms-crud=6
+  OK    ISR completo antes de la prueba
+
+====================================================================================================
+A1 · Broker 2 DETENIDO, se sigue comprando
+====================================================================================================
+  lag justo después de comprar: ms-validador=0 ms-negocio=0 ms-crud=6
+  ventas-raw:
+    Topic: ventas-raw Partition: 0 Leader: 1 Replicas: 2,1 Isr: 1
+    Topic: ventas-raw Partition: 1 Leader: 1 Replicas: 1,2 Isr: 1
+    Topic: ventas-raw Partition: 2 Leader: 1 Replicas: 2,1 Isr: 1
+    Topic: ventas-raw Partition: 3 Leader: 1 Replicas: 1,2 Isr: 1
+  particiones subreplicadas (todos los tópicos): 142
+  compras aceptadas (202): 20 de 20 · PROCESSED: 10 de 30 · PENDING: 20 · espera: 181 s
+  OK    la API sigue aceptando compras
+  FALLA el pipeline sigue procesando con un solo broker
+  OK    el ISR se reduce (hay particiones subreplicadas)
+  lag: ms-validador=0 ms-negocio=21 ms-crud=6
+
+====================================================================================================
+A2 · Broker 2 reiniciado
+====================================================================================================
+  OK    kafka-2 vuelve a estar healthy
+  ISR completo 13 s después de arrancarlo (caído 198 s)
+  OK    ninguna partición subreplicada
+  ventas-raw (tras elegir el líder preferido):
+    Topic: ventas-raw Partition: 0 Leader: 2 Replicas: 2,1 Isr: 1,2
+    Topic: ventas-raw Partition: 1 Leader: 1 Replicas: 1,2 Isr: 1,2
+    Topic: ventas-raw Partition: 2 Leader: 2 Replicas: 2,1 Isr: 1,2
+    Topic: ventas-raw Partition: 3 Leader: 1 Replicas: 1,2 Isr: 1,2
+  lag: ms-validador=0 ms-negocio=0 ms-crud=6
+  OK    todo procesado tras la recuperación
+  OK    ninguna venta con dos transiciones a PROCESSED
+
+====================================================================================================
+B1 · Se cae "kafka-01" completo: broker 1 + ZooKeeper (límite de la topología)
+====================================================================================================
+  describe de ventas-raw desde kafka-2: no responde (no hay controlador)
+  compras aceptadas (202): 10 de 10 · tras 45 s: PROCESSED 10 de 10 · PENDING 0 · sin publicar en el Outbox: 0 (las demás ya están en ventas-raw)
+  OK    la API sigue aceptando compras (quedan en PostgreSQL)
+  FALLA hay ventas que NO se pueden procesar mientras falta kafka-01
+
+====================================================================================================
+B2 · Vuelve kafka-01
+====================================================================================================
+  OK    kafka-1 vuelve a estar healthy
+  todas PROCESSED 15 s después de arrancarlo
+  particiones subreplicadas: 0   lag: ms-validador=0 ms-negocio=0 ms-crud=6
+  OK    45 de 45 ventas PROCESSED: no se perdió ninguna
+  OK    ninguna venta con dos transiciones a PROCESSED
+  OK    ISR completo al terminar
+
+====================================================================================================
+Resultado: 2 FALLA(S)
+====================================================================================================

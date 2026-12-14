@@ -1,0 +1,58 @@
+# Caida de un broker en AWS (kafka-02) · 2026-12-13T22:25:41Z · cliente de prueba broker-aws-192540
+
+## 0. Antes
+HTTP: 202 202 202 202 202 202 202 202 202 202 
+
+PROCESSED=10 PENDING=0 de 10 (espera 0s)
+
+ventas-raw:
+ Topic: ventas-raw Partition: 0 Leader: 1 Replicas: 1,2 Isr: 1,2
+ Topic: ventas-raw Partition: 1 Leader: 2 Replicas: 2,1 Isr: 2,1
+ Topic: ventas-raw Partition: 2 Leader: 1 Replicas: 1,2 Isr: 1,2
+ Topic: ventas-raw Partition: 3 Leader: 2 Replicas: 2,1 Isr: 2,1
+particiones subreplicadas (todos los topicos): 0
+lag ms-validador=0
+lag ms-negocio=0
+lag ms-crud=5
+
+
+## 1. Broker 2 DETENIDO (22:26:19Z) y se sigue comprando
+kafka-02: contenedor kafka detenido
+
+HTTP: 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 202 
+
+PROCESSED=30 PENDING=0 de 30 (espera 0s)
+
+ventas-raw:
+ Topic: ventas-raw Partition: 0 Leader: 1 Replicas: 1,2 Isr: 1
+ Topic: ventas-raw Partition: 1 Leader: 1 Replicas: 2,1 Isr: 1
+ Topic: ventas-raw Partition: 2 Leader: 1 Replicas: 1,2 Isr: 1
+ Topic: ventas-raw Partition: 3 Leader: 1 Replicas: 2,1 Isr: 1
+particiones subreplicadas (todos los topicos): 142
+lag ms-validador=0
+lag ms-negocio=0
+lag ms-crud=5
+
+
+## 2. Broker 2 reiniciado (22:27:04Z)
+ISR completo 19 s despues de arrancarlo
+
+eleccion de lider preferido ejecutada
+
+HTTP: 202 202 202 202 202 
+
+PROCESSED=35 PENDING=0 de 35 (espera 0s)
+
+ventas-raw:
+ Topic: ventas-raw Partition: 0 Leader: 1 Replicas: 1,2 Isr: 1,2
+ Topic: ventas-raw Partition: 1 Leader: 2 Replicas: 2,1 Isr: 1,2
+ Topic: ventas-raw Partition: 2 Leader: 1 Replicas: 1,2 Isr: 1,2
+ Topic: ventas-raw Partition: 3 Leader: 2 Replicas: 2,1 Isr: 1,2
+particiones subreplicadas (todos los topicos): 0
+lag ms-validador=0
+lag ms-negocio=0
+lag ms-crud=5
+
+
+Resultado: 35 ventas enviadas (10 antes, 20 durante la caida, 5 despues); ver PROCESSED arriba.
+Limite: en AWS solo se probo la caida de kafka-02. La de kafka-01 (broker + ZooKeeper) se probo solo en local.

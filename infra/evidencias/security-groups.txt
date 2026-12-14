@@ -1,0 +1,20 @@
+# Reglas de ingreso · 2026-12-13 21:45:26Z
+
+alb_interno -> swarm tcp/8081
+alb_publico -> swarm tcp/8080
+internet -> alb_publico tcp/80
+kafka -> kafka tcp/2181
+kafka -> kafka tcp/9092
+monitoreo -> kafka tcp/9404
+monitoreo -> kafka tcp/9405
+swarm -> kafka tcp/9092
+swarm -> monitoreo tcp/3100
+swarm -> monitoreo tcp/9090
+swarm -> rds tcp/5432
+swarm -> swarm tcp/2377
+swarm -> swarm tcp/7946
+swarm -> swarm udp/4789
+swarm -> swarm udp/7946
+vpc_link -> alb_interno tcp/80
+
+Resultado: TODO OK (16 reglas, sin SSH)

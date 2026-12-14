@@ -1,8 +1,9 @@
 # Infraestructura en AWS (F4–F6)
 
 Terraform parte del laboratorio [`aws-docker-swarm-lab`](https://github.com/franciscobrioneslavados/aws-docker-swarm-lab)
-y lo extiende. **Estado: validado sin cuenta (pruebas con proveedor simulado y Swarm local). Nunca se ha aplicado en
-AWS**, así que todos los criterios que piden evidencia de AWS siguen pendientes.
+y lo extiende. **Estado: desplegado y probado en un laboratorio AWS Academy el 13-12-2026, y destruido ese mismo día** (sin CloudFront), con login real de Entra ID
+contra API Gateway. Evidencia en [evidencias/](evidencias): capturas en
+[consola/](evidencias/consola/README.md) y salidas en `aws-despliegue.txt`, `aws-scale-out.txt` y `aws-scale-in.txt`.
 
 ```
 Internet ─▶ CloudFront (HTTPS) ─▶ ALB público ─▶ :8080 front ┐
@@ -45,7 +46,7 @@ terraform apply tfplan
 Luego, desde la raíz del repo (con el mismo perfil en `$env:AWS_PROFILE`):
 
 1. Agregar el output `entra_redirect_uri` a la app `ventas-spa` en Entra ID.
-2. `.\infra\scripts\publicar-imagenes.ps1` (exige `services/` sin cambios sin commit).
+2. `.\infra\scripts\publicar-imagenes.ps1` (exige el código de los cinco servicios sin cambios sin commit).
 3. `.\infra\scripts\desplegar.ps1`
 4. `.\infra\scripts\verificar-red.ps1` y `.\infra\scripts\verificar-sg.ps1` → `evidencias/`.
 
@@ -86,7 +87,9 @@ cabecera del script.
 
 ## Decisiones aplicadas aquí
 
-- **D4 (pendiente de confirmar):** CloudFront para HTTPS; se desactiva con `enable_cloudfront = false`.
+- **D4 (pendiente de confirmar):** CloudFront para HTTPS; se desactiva con `enable_cloudfront = false`. Los laboratorios de
+  AWS Academy **no permiten CloudFront**: ahí el frontend del ALB queda en HTTP y el login con Entra se hace con la SPA
+  en `http://localhost:5173` contra la API de AWS (`cors_extra_origins`).
 - **D5:** un NAT y endpoint de S3; sin endpoints de interfaz.
 - **D6 (falta el dato):** cuenta, perfil y, si aplica, instance profile.
 - **D8:** Alloy. Logs: agente `global`. Métricas: **una** réplica (un agente global duplicaría cada serie).

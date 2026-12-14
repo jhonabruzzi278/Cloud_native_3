@@ -9,14 +9,19 @@ param([string]$SalidasJson)
 $s = Leer-Salidas $SalidasJson
 $env:AWS_REGION = $s['aws_region']
 
-if (& git -C $RaizDir status --porcelain -- services) { throw 'Hay cambios sin commit en services/: la etiqueta no identificaría la imagen.' }
+$contextos = 'frontend', 'bff', 'crud', 'ms-validador', 'ms-negocio' | ForEach-Object { "services/$_" }
+if (& git -C $RaizDir status --porcelain -- $contextos) { throw 'Hay cambios sin commit en el código de algún servicio: la etiqueta no identificaría la imagen.' }
 $tag = (& git -C $RaizDir rev-parse --short=12 HEAD).Trim()
 $registro = $s['ecr_registro']          # <cuenta>.dkr.ecr.<region>.amazonaws.com/<proyecto>
 $servidor = $registro.Split('/')[0]
 
-(& aws ecr get-login-password) | docker login --username AWS --password-stdin $servidor
+# Por cmd: la tubería de PowerShell 5.1 altera la clave y ECR responde 400.
+cmd /c "aws ecr get-login-password | docker login --username AWS --password-stdin $servidor"
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo iniciar sesión en ECR.' }
 
+# docker escribe su progreso en stderr; con 'Stop', PowerShell 5.1 lo toma como error si la salida está redirigida.
+# Los fallos reales se detectan con $LASTEXITCODE.
+$ErrorActionPreference = 'Continue'
 foreach ($nombre in 'frontend', 'bff', 'crud', 'ms-validador', 'ms-negocio') {
     $ya = & aws ecr list-images --repository-name "$($s['project_tag'])/$nombre" --query "length(imageIds[?imageTag=='$tag'])" --output text
     if ($ya -eq '1') { Write-Host "$nombre`:$tag ya está en ECR (etiquetas inmutables)"; continue }

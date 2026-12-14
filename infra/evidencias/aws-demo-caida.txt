@@ -1,0 +1,20 @@
+# Demostración: saturar, escalar y tumbar un worker (13-12-2026, ensayo completo). Horas UTC.
+
+## Línea de tiempo
+22:59:05  carga de CPU en i-0249648fe768e1bf9 (el único worker)
+23:02:36  alarma de CPU: el autoscaling crea i-050488ff679a29d6f (deseados 2)
+23:04:38  el nuevo queda InService
+23:04:43 -> 23:13:01  primer reparto con `service update --force`: lento y dejó las réplicas juntas (se descartó)
+23:13:18 -> 23:14:09  reparto bajando a 1 y volviendo a 2: una réplica de cada servicio en cada worker
+23:14:48  apagado forzado del worker saturado (ec2 stop-instances --force)
+23:15:03  el nodo figura Down y todas las réplicas están completas en el otro
+23:16:04  el autoscaling crea el reemplazo, i-07f2877e6094807ce
+23:21:57  termina de retirar la instancia apagada
+
+## Disponibilidad durante la caída
+- BFF, una petición por segundo desde el manager durante 240 s: 237 correctas, 0 fallidas.
+- Frontend público, una por segundo desde fuera: 8 fallidas entre 23:15:06 y 23:15:32 (el balanceador aún enviaba
+  tráfico al worker apagado); 1.206 correctas al cierre.
+- Venta creada después de la caída (orden 83877080-6c76-439f-bc6c-8324bb99178e): PROCESSED.
+
+Gráfica: consola/20-demo-cpu-alarma.jpg. Pasos: docs/COMANDOS.md, sección 5.

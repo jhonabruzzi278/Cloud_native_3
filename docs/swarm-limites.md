@@ -33,6 +33,9 @@ usan **3 managers** (tolera 1) o **5** (tolera 2), en AZ distintas y sin ejecuta
   de particiones (4).
 - `min.insync.replicas=1`: con un broker caído se sigue escribiendo, sin copia de respaldo mientras dure.
 - Un solo ZooKeeper (en kafka-01): si cae, no se eligen líderes nuevos.
+- **Hallazgo abierto:** en 2 de 9 caídas de un broker (local), `ms-negocio` quedó detenido hasta que el broker volvió,
+  sin pérdida ni duplicados. El healthcheck de `stack.yml` no lo detecta. Ver
+  [09-caida-broker-estancamiento.txt](../services/evidencias/09-caida-broker-estancamiento.txt).
 
 ## Otros
 

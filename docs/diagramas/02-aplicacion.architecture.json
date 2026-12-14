@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Componentes de la aplicación",
+    "locale": "es",
+    "output": ".archify/html/02-aplicacion.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 5,
+    "gapX": 96,
+    "gapY": 80,
+    "cellW": 132,
+    "cellH": 62
+  },
+  "components": [
+    {
+      "id": "spa",
+      "type": "frontend",
+      "label": "SPA React",
+      "sublabel": "carrito y panel",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "BFF",
+      "sublabel": "Spring Boot",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "crud",
+      "type": "backend",
+      "label": "MS CRUD",
+      "sublabel": "outbox y estados",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "fuente de verdad",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "topics",
+      "type": "messagebus",
+      "label": "Kafka",
+      "sublabel": "tópicos ventas-*",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "val",
+      "type": "backend",
+      "label": "ms-validador",
+      "sublabel": "forma y campos",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "neg",
+      "type": "backend",
+      "label": "ms-negocio",
+      "sublabel": "reglas y ventanas",
+      "row": 1,
+      "col": 3
+    }
+  ],
+  "connections": [
+    {
+      "from": "spa",
+      "to": "bff",
+      "label": "REST",
+      "variant": "emphasis"
+    },
+    {
+      "from": "bff",
+      "to": "crud",
+      "label": "REST",
+      "variant": "emphasis"
+    },
+    {
+      "from": "crud",
+      "to": "db",
+      "label": "SQL"
+    },
+    {
+      "from": "crud",
+      "to": "topics",
+      "label": "publica y consume",
+      "variant": "emphasis"
+    },
+    {
+      "from": "topics",
+      "to": "val",
+      "label": "raw",
+      "variant": "dashed"
+    },
+    {
+      "from": "topics",
+      "to": "neg",
+      "label": "validadas",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Por qué dos procesadores",
+      "items": [
+        "El validador rechaza mensajes mal formados",
+        "El de negocio deduplica, aplica reglas y agrega",
+        "Se despliegan y escalan por separado"
+      ]
+    }
+  ]
+}

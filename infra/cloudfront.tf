@@ -1,7 +1,8 @@
 # HTTPS para la SPA sin comprar dominio (D4). Sin caché: es una demostración y config.js cambia por despliegue.
 
 data "aws_cloudfront_cache_policy" "sin_cache" {
-  name = "Managed-CachingDisabled"
+  count = var.enable_cloudfront ? 1 : 0
+  name  = "Managed-CachingDisabled"
 }
 
 resource "aws_cloudfront_distribution" "front" {
@@ -26,7 +27,7 @@ resource "aws_cloudfront_distribution" "front" {
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = data.aws_cloudfront_cache_policy.sin_cache.id
+    cache_policy_id        = data.aws_cloudfront_cache_policy.sin_cache[0].id
   }
 
   restrictions {

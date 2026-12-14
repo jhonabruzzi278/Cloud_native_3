@@ -53,6 +53,11 @@ variables {
   entra_tenant_id     = "00000000-0000-0000-0000-000000000001"
   entra_api_client_id = "00000000-0000-0000-0000-000000000003"
   entra_spa_client_id = "00000000-0000-0000-0000-000000000002"
+  # Valores fijos: terraform test también lee terraform.tfvars y no debe depender de él.
+  instance_profile_name = ""
+  events_role_arn       = ""
+  enable_cloudfront     = true
+  cors_extra_origins    = []
 }
 
 run "red_por_capas" {

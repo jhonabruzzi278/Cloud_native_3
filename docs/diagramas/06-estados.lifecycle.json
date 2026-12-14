@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Estados de una venta",
+    "locale": "es",
+    "output": ".archify/html/06-estados.html",
+    "quality_profile": "standard"
+  },
+  "mainPath": [
+    "carrito",
+    "pendiente",
+    "procesada"
+  ],
+  "states": [
+    {
+      "id": "carrito",
+      "type": "start",
+      "label": "Checkout",
+      "sublabel": "carrito confirmado"
+    },
+    {
+      "id": "pendiente",
+      "type": "active",
+      "label": "PENDING",
+      "sublabel": "venta + outbox"
+    },
+    {
+      "id": "procesada",
+      "type": "success",
+      "label": "PROCESSED",
+      "sublabel": "sale en el panel"
+    },
+    {
+      "id": "rechazada",
+      "type": "failure",
+      "label": "REJECTED",
+      "sublabel": "con motivo"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t1",
+      "from": "carrito",
+      "to": "pendiente",
+      "label": "guardar"
+    },
+    {
+      "id": "t2",
+      "from": "pendiente",
+      "to": "procesada",
+      "label": "resultado",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t3",
+      "from": "pendiente",
+      "to": "rechazada",
+      "label": "rechazo o expira",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Motivos de rechazo",
+      "items": [
+        "CAMPOS_INVALIDOS, TOTAL_INCORRECTO, JSON_MALFORMADO",
+        "MONTO_SOBRE_LIMITE",
+        "EXPIRADA: sin respuesta del pipeline"
+      ]
+    }
+  ]
+}

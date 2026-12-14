@@ -20,3 +20,8 @@ target/
 
 # Paquete de entrega generado localmente
 entrega/
+
+# Salidas de trabajo de archify, planes de Terraform y notas internas
+.archify/
+*.tfplan
+ANALISIS_EXAMEN_TRANSVERSAL_2026.md

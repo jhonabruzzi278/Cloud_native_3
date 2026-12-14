@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Base de datos ventas",
+    "locale": "es",
+    "output": ".archify/html/07-base-de-datos.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapY": 48,
+    "gapX": 84
+  },
+  "entities": [
+    {
+      "id": "tienda",
+      "label": "tienda",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "text",
+          "key": "pk"
+        },
+        {
+          "name": "nombre",
+          "type": "text"
+        },
+        {
+          "name": "formato",
+          "type": "text"
+        },
+        {
+          "name": "ciudad",
+          "type": "text"
+        },
+        {
+          "name": "activa",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "id": "orden",
+      "label": "orden",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "customer_id",
+          "type": "text"
+        },
+        {
+          "name": "tienda_id",
+          "type": "text",
+          "key": "fk",
+          "references": "tienda.id"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "payment_method",
+          "type": "text"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text"
+        },
+        {
+          "name": "request_hash",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "producto",
+      "label": "producto",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "nombre",
+          "type": "text"
+        },
+        {
+          "name": "categoria",
+          "type": "text"
+        },
+        {
+          "name": "precio_clp",
+          "type": "integer"
+        },
+        {
+          "name": "activo",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "id": "venta_transicion",
+      "label": "venta_transicion",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigserial",
+          "key": "pk"
+        },
+        {
+          "name": "event_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "venta.event_id"
+        },
+        {
+          "name": "desde",
+          "type": "text"
+        },
+        {
+          "name": "hacia",
+          "type": "text"
+        },
+        {
+          "name": "fuente",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "venta",
+      "label": "venta",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "event_id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "orden_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "orden.id"
+        },
+        {
+          "name": "producto_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "producto.id"
+        },
+        {
+          "name": "customer_id",
+          "type": "text"
+        },
+        {
+          "name": "quantity",
+          "type": "integer"
+        },
+        {
+          "name": "total_clp",
+          "type": "bigint"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "processed_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "outbox",
+      "label": "outbox",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigserial",
+          "key": "pk"
+        },
+        {
+          "name": "event_id",
+          "type": "uuid"
+        },
+        {
+          "name": "topic",
+          "type": "text"
+        },
+        {
+          "name": "payload",
+          "type": "jsonb"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "attempts",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "orden_tienda",
+      "from": "orden",
+      "to": "tienda",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "venta_orden",
+      "from": "venta",
+      "to": "orden",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "venta_producto",
+      "from": "venta",
+      "to": "producto",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "transicion_venta",
+      "from": "venta_transicion",
+      "to": "venta",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Reglas",
+      "items": [
+        "venta y outbox nacen en la misma transacción",
+        "PROCESSED y REJECTED son terminales (trigger)",
+        "outbox se relaciona por event_id, sin clave foránea"
+      ]
+    }
+  ]
+}

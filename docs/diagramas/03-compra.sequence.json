@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Una compra, de principio a fin",
+    "locale": "es",
+    "output": ".archify/html/03-compra.html",
+    "quality_profile": "standard",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "llamada"
+        },
+        "emphasis": {
+          "label": "paso clave"
+        },
+        "dashed": {
+          "label": "por Kafka"
+        },
+        "return": {
+          "label": "respuesta"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "spa",
+      "type": "frontend",
+      "label": "SPA",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "gw",
+      "type": "security",
+      "label": "API Gateway",
+      "sublabel": "JWT"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "BFF",
+      "sublabel": "vistas"
+    },
+    {
+      "id": "crud",
+      "type": "backend",
+      "label": "MS CRUD",
+      "sublabel": "estados"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "venta + outbox"
+    },
+    {
+      "id": "k",
+      "type": "messagebus",
+      "label": "Kafka",
+      "sublabel": "tópicos"
+    },
+    {
+      "id": "val",
+      "type": "backend",
+      "label": "Validador",
+      "sublabel": "procesador 1"
+    },
+    {
+      "id": "neg",
+      "type": "backend",
+      "label": "Negocio",
+      "sublabel": "procesador 2"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "spa",
+      "to": "gw",
+      "y": 170,
+      "label": "checkout + token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "gw",
+      "to": "bff",
+      "y": 216,
+      "label": "VPC Link",
+      "variant": "default"
+    },
+    {
+      "id": "m3",
+      "from": "bff",
+      "to": "crud",
+      "y": 262,
+      "label": "crear orden",
+      "variant": "default"
+    },
+    {
+      "id": "m4",
+      "from": "crud",
+      "to": "db",
+      "y": 308,
+      "label": "PENDING + outbox",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m5",
+      "from": "crud",
+      "to": "spa",
+      "y": 354,
+      "label": "202 (por el BFF)",
+      "variant": "return"
+    },
+    {
+      "id": "m6",
+      "from": "crud",
+      "to": "k",
+      "y": 400,
+      "label": "ventas-raw",
+      "variant": "dashed"
+    },
+    {
+      "id": "m7",
+      "from": "k",
+      "to": "val",
+      "y": 446,
+      "label": "leer raw",
+      "variant": "dashed"
+    },
+    {
+      "id": "m8",
+      "from": "val",
+      "to": "k",
+      "y": 492,
+      "label": "validadas",
+      "variant": "dashed"
+    },
+    {
+      "id": "m9",
+      "from": "k",
+      "to": "neg",
+      "y": 538,
+      "label": "deduplicar",
+      "variant": "dashed"
+    },
+    {
+      "id": "m10",
+      "from": "neg",
+      "to": "k",
+      "y": 584,
+      "label": "procesadas",
+      "variant": "dashed"
+    },
+    {
+      "id": "m11",
+      "from": "k",
+      "to": "crud",
+      "y": 630,
+      "label": "resultado",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m12",
+      "from": "crud",
+      "to": "db",
+      "y": 676,
+      "label": "PROCESSED",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m13",
+      "from": "spa",
+      "to": "gw",
+      "y": 722,
+      "label": "consultar orden",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Si algo falla",
+      "items": [
+        "Mensaje inválido: DLQ y REJECTED",
+        "Duplicado: se ignora por eventId",
+        "Kafka caído: la venta espera en el outbox"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+# Evidencia en AWS (laboratorio AWS Academy, us-east-1) Â· 2026-12-13T21:45:26Z
+
+## Frontend por el ALB publico (DNS nativo)
+GET http://examen-publico-1853193972.us-east-1.elb.amazonaws.com/health -> 200
+GET http://examen-publico-1853193972.us-east-1.elb.amazonaws.com/carrito -> 200
+
+## API Gateway rechaza sin token valido (GW-03)
+HTTP/1.1 401 Unauthorized
+www-authenticate: Bearer
+{"message":"Unauthorized"}
+HTTP/1.1 401 Unauthorized
+www-authenticate: Bearer scope="ventas.leer" error="invalid_token" error_description="token contains an invalid number of segments"
+{"message":"Unauthorized"}
+POST /bff/checkout sin token -> 401
+
+## Salud de los target groups
+examen-front: i-050063d95b6869138	healthy 
+examen-bff: i-050063d95b6869138	healthy 
+
+## Instancias (sin IP publica) y SSM
+examen-kafka-01	t3.small	us-east-1a	10.20.10.10	None
+examen-kafka-02	t3.small	us-east-1b	10.20.11.10	None
+examen-manager	t3.small	us-east-1a	10.20.10.7	None
+examen-monitoreo	t3.small	us-east-1a	10.20.10.61	None
+examen-worker	t3.medium	us-east-1a	10.20.10.101	None
+examen-worker	t3.medium	us-east-1b	10.20.11.208	None
+i-050063d95b6869138	Online
+i-012d592f29a490a93	Online
+i-049806e92eb020c16	Online
+i-01e3f27d9ef49e473	Online
+i-0aa89d3f82cadca5c	Online
+
+## RDS
+available	postgres	16.13	False	True	7	False
+(estado motor version publico cifrado backups multiAZ)
+
+## Kafka: topicos, RF e ISR (desde kafka-01 por SSM)
+Topic: ventas-tardias		PartitionCount: 2	ReplicationFactor: 2	
+Topic: ventas-raw-dlq		PartitionCount: 4	ReplicationFactor: 2	
+Topic: ventas-validadas		PartitionCount: 4	ReplicationFactor: 2	
+Topic: ms-negocio-ventas-por-tienda-changelog		PartitionCount: 4	ReplicationFactor: 2	
+Topic: ventas-rechazadas		PartitionCount: 2	ReplicationFactor: 2	
+Topic: ventas-agregadas		PartitionCount: 2	ReplicationFactor: 2	
+Topic: __transaction_state		PartitionCount: 50	ReplicationFactor: 2	
+Topic: ventas-procesadas		PartitionCount: 4	ReplicationFactor: 2	
+Topic: ventas-raw		PartitionCount: 4	ReplicationFactor: 2	
+Topic: __consumer_offsets		PartitionCount: 50	ReplicationFactor: 2	
+
+
+## Lag de los grupos
+ms-validador lag=0
+ms-negocio lag=0
+ms-crud lag=0
+
+
+## Swarm (desde el manager por SSM)
+HOSTNAME              STATUS    AVAILABILITY   MANAGER STATUS
+i-050063d95b6869138   Ready     Active         
+swarm-manager-1       Ready     Drain          Leader
+
+NAME                   MODE         REPLICAS
+examen_alloy-logs      global       1/1
+examen_alloy-metrics   replicated   1/1
+examen_bff             replicated   2/2
+examen_crud            replicated   2/2
+examen_front           replicated   2/2
+examen_ms-negocio      replicated   2/2
+examen_ms-validador    replicated   2/2
+
+NAME                                          NODE                  CURRENT STATE
+examen_alloy-logs.dei3pqcw1gr8gjfvdp3u4k9q7   i-050063d95b6869138   Running 2 minutes ago
+examen_alloy-metrics.1                        i-050063d95b6869138   Running 2 minutes ago
+examen_bff.1                                  i-050063d95b6869138   Running about a minute ago
+examen_bff.2                                  i-050063d95b6869138   Running about a minute ago
+examen_crud.1                                 i-050063d95b6869138   Running about a minute ago
+examen_crud.2                                 i-050063d95b6869138   Running about a minute ago
+examen_front.1                                i-050063d95b6869138   Running 2 minutes ago
+examen_front.2                                i-050063d95b6869138   Running 2 minutes ago
+examen_ms-negocio.1                           i-050063d95b6869138   Running about a minute ago
+examen_ms-negocio.2                           i-050063d95b6869138   Running about a minute ago
+examen_ms-validador.1                         i-050063d95b6869138   Running about a minute ago
+examen_ms-validador.2                         i-050063d95b6869138   Running about a minute ago
+
+
+## Lifecycle hooks y actividad del ASG
+examen-worker-drain	autoscaling:EC2_INSTANCE_TERMINATING	CONTINUE	900
+examen-worker-launch	autoscaling:EC2_INSTANCE_LAUNCHING	ABANDON	900
+2026-12-13T21:45:32.050000+00:00	MidLifecycleAction	Launching a new EC2 instance: i-0249648fe768e1bf9
+2026-12-13T21:37:42.131000+00:00	Successful	Launching a new EC2 instance: i-050063d95b6869138
+
+## Compra real en AWS (API del CRUD, desde dentro del cluster; sin Entra ID no se puede entrar por API Gateway)
+POST /api/ordenes -> {"ordenId":"92617319-b0e5-4c82-bc9e-692f463248fc","tiendaId":"paris-online","store":"Paris Online","channel":"web","paymentMethod":"efectivo","createdAt":"2026-12-13T21:46:20.67664Z","totalClp":11999980,"status":"PENDING","ventas":[{"eventId":"8f64e089-2819-4c41-8083-bdd812254f66","linea":1,"productoId":1,"product":"Polera algodón","quantity":2,"unitPriceClp":14990,"totalClp":29980,"status":"PENDING","reason":null,"stage":null},{"eventId":"cdbaa9dd-014f-489e-9c5e-d82656e09b83","linea":2,"productoId":9,"product":"Notebook gamer edición limitada","quantity":3,"unitPriceClp":
+
+GET /api/ordenes/92617319-b0e5-4c82-bc9e-692f463248fc (12 s despues) ->
+{"ordenId":"92617319-b0e5-4c82-bc9e-692f463248fc","tiendaId":"paris-online","store":"Paris Online","channel":"web","paymentMethod":"efectivo","createdAt":"2026-12-13T21:46:20.67664Z","totalClp":11999980,"status":"PARTIAL","ventas":[{"eventId":"8f64e089-2819-4c41-8083-bdd812254f66","linea":1,"productoId":1,"product":"Polera algodón","quantity":2,"unitPriceClp":14990,"totalClp":29980,"status":"PROCESSED","reason":null,"stage":null},{"eventId":"cdbaa9dd-014f-489e-9c5e-d82656e09b83","linea":2,"productoId":9,"product":"Notebook gamer edición limitada","quantity":3,"unitPriceClp":3990000,"totalClp":11970000,"status":"REJECTED","reason":"MONTO_SOBRE_LIMITE","stage":"NEGOCIO"}]}
+
+
+GET /api/ventas/procesadas (panel, solo PROCESSED) ->
+{"items":[{"eventId":"8f64e089-2819-4c41-8083-bdd812254f66","ordenId":"92617319-b0e5-4c82-bc9e-692f463248fc","linea":1,"customerId":"evidencia-aws","eventTime":"2026-12-13T21:46:20.69Z","store":"Paris Online","storeFormat":"online","city":"Santiago","channel":"web","productoId":1,"category":"ropa","product":"Polera algodón","quantity":2,"unitPriceClp":14990,"totalClp":29980,"paymentMethod":"efectivo","status":"PROCESSED","reason":null,"stage":null,"late":false,"processedAt":"2026-12-13T21:46:22.004829Z","createdAt":"2026-12-13T21:46:20.67664Z","updatedAt":"2026-12-13T21:46:23.404014Z"}],"page"
+

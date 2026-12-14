@@ -47,6 +47,11 @@ resource "aws_launch_template" "worker" {
     name = local.perfil["worker"]
   }
 
+  # Métricas cada 1 minuto (no cada 5): la alarma de CPU reacciona antes.
+  monitoring {
+    enabled = true
+  }
+
   # IMDSv2; salto 1 para que los contenedores no alcancen las credenciales de la instancia.
   metadata_options {
     http_tokens                 = "required"

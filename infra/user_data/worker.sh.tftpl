@@ -37,9 +37,10 @@ echo "worker $ID unido al Swarm"
 # un worker nuevo no podría usarla. La primera vez (sin despliegue) el parámetro no existe y no es un error.
 if IMAGENES=$(aws ssm get-parameter --region ${region} --name ${prefijo}/imagenes --query Parameter.Value --output text 2>/dev/null); then
   REGISTRO=$(echo "$IMAGENES" | cut -d/ -f1)
-  aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin "$REGISTRO"
-  for imagen in $IMAGENES; do docker pull -q "$imagen"; done
-  docker logout "$REGISTRO"
+  # Sin abortar: tras un destroy y apply el parámetro puede nombrar imágenes que ya no existen.
+  aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin "$REGISTRO" || true
+  for imagen in $IMAGENES; do docker pull -q "$imagen" || echo "no se pudo descargar $imagen"; done
+  docker logout "$REGISTRO" || true
 fi
 
 completar CONTINUE

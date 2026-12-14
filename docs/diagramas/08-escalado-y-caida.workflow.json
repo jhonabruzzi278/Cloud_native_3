@@ -1,0 +1,162 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Un servidor se satura, entra otro y el primero cae",
+    "locale": "es",
+    "output": ".archify/html/08-escalado-y-caida.html",
+    "quality_profile": "standard",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "aws",
+      "label": "AWS"
+    },
+    {
+      "id": "swarm",
+      "label": "Docker Swarm"
+    }
+  ],
+  "mainPath": [
+    "cpu",
+    "alarma",
+    "asg",
+    "join",
+    "reparto",
+    "caida",
+    "mueve",
+    "repone"
+  ],
+  "nodes": [
+    {
+      "id": "cpu",
+      "lane": "swarm",
+      "col": 0,
+      "type": "backend",
+      "label": "CPU al 100 %",
+      "sublabel": "worker 1",
+      "width": 132
+    },
+    {
+      "id": "alarma",
+      "lane": "aws",
+      "col": 1,
+      "type": "security",
+      "label": "Alarma CPU",
+      "sublabel": "> 50 % 3 min",
+      "width": 132
+    },
+    {
+      "id": "asg",
+      "lane": "aws",
+      "col": 2,
+      "type": "cloud",
+      "label": "Auto Scaling",
+      "sublabel": "crea worker 2",
+      "width": 132
+    },
+    {
+      "id": "join",
+      "lane": "swarm",
+      "col": 2,
+      "type": "backend",
+      "label": "Se une solo",
+      "sublabel": "join + hook",
+      "width": 132
+    },
+    {
+      "id": "reparto",
+      "lane": "swarm",
+      "col": 3,
+      "type": "backend",
+      "label": "Repartir",
+      "sublabel": "1 réplica c/u",
+      "width": 132
+    },
+    {
+      "id": "caida",
+      "lane": "swarm",
+      "col": 4,
+      "type": "security",
+      "label": "Cae worker 1",
+      "sublabel": "apagado",
+      "width": 132
+    },
+    {
+      "id": "mueve",
+      "lane": "swarm",
+      "col": 5,
+      "type": "backend",
+      "label": "Swarm mueve",
+      "sublabel": "todo al 2",
+      "width": 132
+    },
+    {
+      "id": "repone",
+      "lane": "aws",
+      "col": 5,
+      "type": "cloud",
+      "label": "Reemplazo",
+      "sublabel": "nuevo worker",
+      "width": 132
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "cpu",
+      "to": "alarma",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "alarma",
+      "to": "asg",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e3",
+      "from": "asg",
+      "to": "join",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "join",
+      "to": "reparto",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e5",
+      "from": "reparto",
+      "to": "caida",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e6",
+      "from": "caida",
+      "to": "mueve",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e7",
+      "from": "mueve",
+      "to": "repone",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Medido en el ensayo",
+      "items": [
+        "El nuevo servidor se pide a los 3,5 min",
+        "Swarm mueve los contenedores en unos 15 s",
+        "BFF sin fallos; frontend público con 8 fallidas"
+      ]
+    }
+  ]
+}

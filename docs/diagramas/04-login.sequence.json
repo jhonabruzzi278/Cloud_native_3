@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Login con Entra ID (Authorization Code + PKCE)",
+    "locale": "es",
+    "output": ".archify/html/04-login.html",
+    "quality_profile": "standard"
+  },
+  "participants": [
+    {
+      "id": "u",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador"
+    },
+    {
+      "id": "spa",
+      "type": "frontend",
+      "label": "SPA",
+      "sublabel": "MSAL"
+    },
+    {
+      "id": "entra",
+      "type": "security",
+      "label": "Entra ID",
+      "sublabel": "directorio"
+    },
+    {
+      "id": "gw",
+      "type": "security",
+      "label": "API Gateway",
+      "sublabel": "authorizer"
+    },
+    {
+      "id": "bff",
+      "type": "backend",
+      "label": "BFF",
+      "sublabel": "verifica otra vez"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "u",
+      "to": "spa",
+      "y": 170,
+      "label": "iniciar sesión",
+      "variant": "default"
+    },
+    {
+      "id": "m2",
+      "from": "spa",
+      "to": "entra",
+      "y": 218,
+      "label": "code_challenge",
+      "variant": "security"
+    },
+    {
+      "id": "m3",
+      "from": "u",
+      "to": "entra",
+      "y": 266,
+      "label": "credenciales y MFA",
+      "variant": "security"
+    },
+    {
+      "id": "m4",
+      "from": "entra",
+      "to": "spa",
+      "y": 314,
+      "label": "código",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "spa",
+      "to": "entra",
+      "y": 362,
+      "label": "código + verifier",
+      "variant": "security"
+    },
+    {
+      "id": "m6",
+      "from": "entra",
+      "to": "spa",
+      "y": 410,
+      "label": "access token",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "spa",
+      "to": "gw",
+      "y": 458,
+      "label": "Bearer token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m8",
+      "from": "gw",
+      "to": "bff",
+      "y": 506,
+      "label": "iss, aud, scope ok",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m9",
+      "from": "bff",
+      "to": "spa",
+      "y": 554,
+      "label": "datos",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Token",
+      "items": [
+        "aud = ventas-api",
+        "scp = ventas.crear ventas.leer",
+        "Sin token válido: 401"
+      ]
+    }
+  ]
+}

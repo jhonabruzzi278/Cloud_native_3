@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Recorrido de los eventos en Kafka",
+    "locale": "es",
+    "output": ".archify/html/05-kafka.html",
+    "quality_profile": "standard",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "flujo"
+        },
+        "emphasis": {
+          "label": "recorrido principal"
+        },
+        "security": {
+          "label": "rechazo"
+        },
+        "dashed": {
+          "label": "salidas secundarias"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Origen"
+    },
+    {
+      "label": "Entrada"
+    },
+    {
+      "label": "Validación"
+    },
+    {
+      "label": "Negocio"
+    },
+    {
+      "label": "Salidas"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "crud",
+      "type": "backend",
+      "label": "MS CRUD",
+      "sublabel": "outbox",
+      "stage": 0,
+      "row": 1
+    },
+    {
+      "id": "raw",
+      "type": "messagebus",
+      "label": "ventas-raw",
+      "sublabel": "4 part, RF 2",
+      "stage": 1,
+      "row": 1
+    },
+    {
+      "id": "val",
+      "type": "backend",
+      "label": "Validador",
+      "sublabel": "esquema",
+      "stage": 2,
+      "row": 1
+    },
+    {
+      "id": "ok",
+      "type": "messagebus",
+      "label": "validadas",
+      "sublabel": "4 part, RF 2",
+      "stage": 2,
+      "row": 2
+    },
+    {
+      "id": "neg",
+      "type": "backend",
+      "label": "Negocio",
+      "sublabel": "dedupe, reglas",
+      "stage": 3,
+      "row": 2
+    },
+    {
+      "id": "dlq",
+      "type": "messagebus",
+      "label": "DLQ",
+      "sublabel": "evidencia",
+      "stage": 4,
+      "row": 0
+    },
+    {
+      "id": "rech",
+      "type": "messagebus",
+      "label": "rechazadas",
+      "sublabel": "al CRUD",
+      "stage": 4,
+      "row": 1
+    },
+    {
+      "id": "proc",
+      "type": "messagebus",
+      "label": "procesadas",
+      "sublabel": "al CRUD",
+      "stage": 4,
+      "row": 2
+    },
+    {
+      "id": "agg",
+      "type": "messagebus",
+      "label": "agregadas",
+      "sublabel": "tienda/min",
+      "stage": 4,
+      "row": 3
+    },
+    {
+      "id": "tarde",
+      "type": "messagebus",
+      "label": "tardias",
+      "sublabel": "fuera gracia",
+      "stage": 4,
+      "row": 4
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "from": "crud",
+      "to": "raw",
+      "label": "Sale v1",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f2",
+      "from": "raw",
+      "to": "val",
+      "label": "leer",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f3",
+      "from": "val",
+      "to": "ok",
+      "label": "válida",
+      "variant": "emphasis",
+      "labelDy": 25
+    },
+    {
+      "id": "f4",
+      "from": "ok",
+      "to": "neg",
+      "label": "leer",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f5",
+      "from": "val",
+      "to": "dlq",
+      "label": "inválida",
+      "variant": "security"
+    },
+    {
+      "id": "f6",
+      "from": "neg",
+      "to": "rech",
+      "label": "regla",
+      "variant": "security"
+    },
+    {
+      "id": "f7",
+      "from": "neg",
+      "to": "proc",
+      "label": "final",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f8",
+      "from": "neg",
+      "to": "agg",
+      "label": "ventana",
+      "variant": "dashed"
+    },
+    {
+      "id": "f9",
+      "from": "neg",
+      "to": "tarde",
+      "label": "tardía",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Garantías",
+      "items": [
+        "exactly_once_v2 en los dos procesadores",
+        "Duplicados: estado RocksDB por eventId, 24 h",
+        "Ventana de 60 s con 30 s de gracia"
+      ]
+    }
+  ]
+}

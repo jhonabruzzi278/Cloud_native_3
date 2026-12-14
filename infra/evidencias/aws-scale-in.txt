@@ -1,0 +1,30 @@
+# Scale-in automatico con drenaje (ASG-03) · 2026-12-13T22:14:43Z
+
+## Actividad del ASG
+2026-12-13T22:01:30.586000+00:00	Successful	Terminating EC2 instance: i-050063d95b6869138
+2026-12-13T21:45:32.050000+00:00	Successful	Launching a new EC2 instance: i-0249648fe768e1bf9
+2026-12-13T21:37:42.131000+00:00	Successful	Launching a new EC2 instance: i-050063d95b6869138
+
+## Drenaje: EventBridge -> documento SSM examen-drenar-worker en el manager
+2026-12-13T19:02:02.297000-03:00	Success	0
+(salida del script: id del nodo al ponerlo en drain y al quitarlo)
+dei3pqcw1gr8gjfvdp3u4k9q7
+dei3pqcw1gr8gjfvdp3u4k9q7
+
+
+## Swarm despues
+HOSTNAME              STATUS    AVAILABILITY   MANAGER STATUS
+i-0249648fe768e1bf9   Ready     Active         
+swarm-manager-1       Ready     Drain          Leader
+
+NAME                   REPLICAS
+examen_alloy-logs      1/1
+examen_alloy-metrics   1/1
+examen_bff             2/2
+examen_crud            2/2
+examen_front           2/2
+examen_ms-negocio      2/2
+examen_ms-validador    2/2
+
+
+Nota: durante la reduccion no se ejecuto un curl en bucle, asi que no hay prueba de cero errores.

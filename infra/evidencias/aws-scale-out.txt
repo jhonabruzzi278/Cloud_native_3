@@ -1,0 +1,61 @@
+# Scale-out automatico (ASG-01, ASG-02) · 2026-12-13T21:47:39Z
+
+## Actividad del ASG: la politica de CPU subio la capacidad deseada
+2026-12-13T21:45:32.050000+00:00	WaitingForInstanceWarmup	At 2026-12-13T21:45:22Z a monitor alarm TargetTracking-examen-workers-AlarmHigh-f9093ff1-f6e5-4a65-b031-81bdf20b6749 in state ALARM triggered policy examen-worker-cpu changing the desired capacity from 1 to 2.  At 2026-12-13T21:45:30Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 1 to 2.
+2026-12-13T21:37:42.131000+00:00	Successful	At 2026-12-13T21:37:32Z a user request update of AutoScalingGroup constraints to min: 1, max: 2, desired: 1 changing the desired capacity from 0 to 1.  At 2026-12-13T21:37:40Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 0 to 1.
+
+## Estado de las instancias del ASG
+2
+i-0249648fe768e1bf9	us-east-1b	InService
+i-050063d95b6869138	us-east-1a	InService
+
+## docker node ls
+HOSTNAME              STATUS    AVAILABILITY   MANAGER STATUS
+i-050063d95b6869138   Ready     Active         
+i-0249648fe768e1bf9   Ready     Active         
+swarm-manager-1       Ready     Drain          Leader
+
+
+## Ubicacion de ms-negocio ANTES de redistribuir (Swarm no mueve tareas solo)
+NAME                  NODE                  CURRENT STATE
+examen_ms-negocio.1   i-050063d95b6869138   Running 3 minutes ago
+examen_ms-negocio.2   i-050063d95b6869138   Running 3 minutes ago
+
+
+## docker service update --force (redistribuye) y ubicacion DESPUES
+front actualizado
+bff actualizado
+crud actualizado
+ms-validador actualizado
+ms-negocio actualizado
+
+NAME                                          NODE                  CURRENT STATE
+examen_alloy-logs.dei3pqcw1gr8gjfvdp3u4k9q7   i-050063d95b6869138   Running 12 minutes ago
+examen_alloy-logs.ws8zb9d58yjvwxz00wr3puly0   i-0249648fe768e1bf9   Running 8 minutes ago
+examen_alloy-metrics.1                        i-050063d95b6869138   Running 12 minutes ago
+examen_bff.1                                  i-0249648fe768e1bf9   Running 5 minutes ago
+examen_bff.2                                  i-0249648fe768e1bf9   Running 6 minutes ago
+examen_crud.1                                 i-0249648fe768e1bf9   Running 4 minutes ago
+examen_crud.2                                 i-0249648fe768e1bf9   Running 4 minutes ago
+examen_front.1                                i-0249648fe768e1bf9   Running 7 minutes ago
+examen_front.2                                i-0249648fe768e1bf9   Running 7 minutes ago
+examen_ms-negocio.1                           i-050063d95b6869138   Running 45 seconds ago
+examen_ms-negocio.2                           i-0249648fe768e1bf9   Running about a minute ago
+examen_ms-validador.1                         i-050063d95b6869138   Running 2 minutes ago
+examen_ms-validador.2                         i-0249648fe768e1bf9   Running 3 minutes ago
+
+NAME                   REPLICAS
+examen_alloy-logs      2/2
+examen_alloy-metrics   1/1
+examen_bff             2/2
+examen_crud            2/2
+examen_front           2/2
+examen_ms-negocio      2/2
+examen_ms-validador    2/2
+
+
+## Salud despues de redistribuir (21:56:32Z)
+examen-front: i-0249648fe768e1bf9	healthy i-050063d95b6869138	healthy 
+examen-bff: i-050063d95b6869138	healthy i-0249648fe768e1bf9	healthy 
+frontend /health -> 200
+API Gateway sin token -> 401

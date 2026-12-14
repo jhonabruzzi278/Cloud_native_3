@@ -12,7 +12,7 @@ resource "aws_db_instance" "principal" {
   instance_class = var.db_instance_class
 
   allocated_storage = 20
-  storage_type      = "gp3"
+  storage_type      = var.db_storage_type
   storage_encrypted = true
 
   db_name  = "ventas"

@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Infraestructura en AWS",
+    "locale": "es",
+    "output": ".archify/html/01-infraestructura.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 6,
+    "gapX": 84,
+    "gapY": 74,
+    "cellW": 130,
+    "cellH": 62
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "navegador",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "entra",
+      "type": "security",
+      "label": "Entra ID",
+      "sublabel": "login y token",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "apigw",
+      "type": "security",
+      "label": "API Gateway",
+      "sublabel": "valida JWT",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "alb_pub",
+      "type": "cloud",
+      "label": "ALB público",
+      "sublabel": "frontend :80",
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "vpclink",
+      "type": "cloud",
+      "label": "VPC Link",
+      "sublabel": "entrada privada",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "alb_int",
+      "type": "cloud",
+      "label": "ALB interno",
+      "sublabel": "BFF :80",
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "swarm",
+      "type": "backend",
+      "label": "Docker Swarm",
+      "sublabel": "manager + 1-2 workers",
+      "row": 2,
+      "col": 3
+    },
+    {
+      "id": "kafka",
+      "type": "messagebus",
+      "label": "Kafka x2 EC2",
+      "sublabel": "RF 2 + ZooKeeper",
+      "row": 2,
+      "col": 4
+    },
+    {
+      "id": "rds",
+      "type": "database",
+      "label": "RDS PostgreSQL",
+      "sublabel": "subred de datos",
+      "row": 3,
+      "col": 3
+    },
+    {
+      "id": "obs",
+      "type": "backend",
+      "label": "Monitoreo",
+      "sublabel": "Prometheus Loki Grafana",
+      "row": 0,
+      "col": 3
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "VPC 10.20.0.0/16 · 2 zonas · us-east-1",
+      "wraps": [
+        "alb_pub",
+        "vpclink",
+        "alb_int",
+        "swarm",
+        "kafka",
+        "rds",
+        "obs"
+      ],
+      "pad": 22
+    }
+  ],
+  "connections": [
+    {
+      "from": "user",
+      "to": "entra",
+      "label": "PKCE",
+      "variant": "security"
+    },
+    {
+      "from": "user",
+      "to": "apigw",
+      "label": "HTTPS + token",
+      "variant": "emphasis"
+    },
+    {
+      "from": "user",
+      "to": "alb_pub",
+      "label": "HTTP"
+    },
+    {
+      "from": "apigw",
+      "to": "vpclink",
+      "variant": "emphasis"
+    },
+    {
+      "from": "vpclink",
+      "to": "alb_int",
+      "label": ":80",
+      "variant": "emphasis"
+    },
+    {
+      "from": "alb_int",
+      "to": "swarm",
+      "label": ":8081",
+      "variant": "emphasis"
+    },
+    {
+      "from": "alb_pub",
+      "to": "swarm",
+      "label": ":8080"
+    },
+    {
+      "from": "swarm",
+      "to": "kafka",
+      "label": ":9092",
+      "variant": "emphasis"
+    },
+    {
+      "from": "swarm",
+      "to": "rds",
+      "label": ":5432"
+    },
+    {
+      "from": "swarm",
+      "to": "obs",
+      "label": "métricas y logs",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Subredes",
+      "items": [
+        "Públicas 10.20.0-1.0/24: ALB público y NAT",
+        "Aplicación 10.20.10-11.0/24: Swarm, Kafka y monitoreo",
+        "Datos 10.20.20-21.0/24: RDS sin salida a Internet"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Acceso",
+      "items": [
+        "Sin SSH: se entra por SSM Session Manager",
+        "Cada security group admite solo a su origen",
+        "El navegador nunca llega a un microservicio directo"
+      ]
+    }
+  ]
+}

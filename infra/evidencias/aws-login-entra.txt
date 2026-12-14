@@ -1,0 +1,22 @@
+# Login real con Entra ID (13-12-2026)
+
+Directorio: JDV Pedidos360, tenant a11b5d1e-b20f-423c-bb2d-18a89aa0ace7 (el institucional de Duoc no permite registrar apps: 401/403).
+ventas-api: dfdafc63-2b7d-44ef-b5bb-9df41274cf66 (scopes ventas.crear y ventas.leer, access token v2)
+ventas-spa: 22192179-473e-4ba7-90c7-2989f3a6cc76 (SPA, redirect http://localhost:5173/redirect.html, sin secreto)
+Ninguno de estos valores es secreto.
+
+## Claims del access token (página Diagnóstico, consola/18)
+aud  dfdafc63-2b7d-44ef-b5bb-9df41274cf66
+iss  https://login.microsoftonline.com/a11b5d1e-b20f-423c-bb2d-18a89aa0ace7/v2.0
+scp  ventas.crear ventas.leer
+azp  22192179-473e-4ba7-90c7-2989f3a6cc76
+ver  2.0
+
+## Compras
+- En local (BFF propio): PROCESSED, venta 1163f111-530a-4749-9187-bc88be1e38df.
+- SPA en localhost contra API Gateway: PROCESSED, venta 92818a38-849c-4e72-a96a-ec927f946b27 (consola/19).
+  Llamadas vistas en el navegador: /bff/catalogo, /bff/checkout y /bff/ordenes/{id} contra
+  5zau61onlf.execute-api.us-east-1.amazonaws.com.
+- Sin token: 401 en API Gateway y en el BFF local.
+
+No probado: token con un solo scope contra API Gateway, ni otro usuario distinto del que registro las apps.

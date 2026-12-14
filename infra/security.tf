@@ -42,7 +42,8 @@ locals {
 }
 
 data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
+  count = var.enable_cloudfront ? 1 : 0
+  name  = "com.amazonaws.global.cloudfront.origin-facing"
 }
 
 resource "aws_security_group" "este" {
@@ -63,7 +64,7 @@ resource "aws_vpc_security_group_ingress_rule" "matriz" {
 
   referenced_security_group_id = contains(keys(local.grupos), each.value.origen) ? aws_security_group.este[each.value.origen].id : null
   cidr_ipv4                    = each.value.origen == "internet" ? "0.0.0.0/0" : null
-  prefix_list_id               = each.value.origen == "cloudfront" ? data.aws_ec2_managed_prefix_list.cloudfront.id : null
+  prefix_list_id               = each.value.origen == "cloudfront" ? one(data.aws_ec2_managed_prefix_list.cloudfront[*].id) : null
 }
 
 resource "aws_vpc_security_group_egress_rule" "libre" {
