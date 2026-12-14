@@ -121,7 +121,33 @@ terraform -chdir=infra output -raw frontend_url
 Sin SSH: consola de AWS → **EC2 → Instances** → marcar la máquina → **Connect** → **Session Manager** → **Connect**.
 Máquinas: `examen-manager`, `examen-kafka-01`, `examen-kafka-02`, `examen-monitoreo`, `examen-worker`.
 
+## Guion de la presentación (5 a 10 minutos, individual)
+
+| Tiempo | Bloque | Qué mostrar |
+| --- | --- | --- |
+| 0:00–1:00 | Arquitectura y red | [Diagrama](diagramas/01-infraestructura.svg), tablas de rutas y security groups (4.0) |
+| 1:00–2:00 | Identidad y API | Login, página *Diagnóstico* (4.1) y las llamadas rechazadas (4.2) |
+| 2:00–3:00 | Carrito | Venta que queda `PENDING` y no sale en el panel (4.3) |
+| 3:00–5:00 | Procesamiento separado | Traza por los tres tópicos (4.4), DLQ y duplicado (4.5), logs (4.9) |
+| 5:00–6:00 | PostgreSQL y panel | Estados de esa venta en la base (4.4) y el panel |
+| 6:00–7:30 | Swarm | Worker nuevo, `docker node ls` y `docker service ps` (sección 5) |
+| 7:30–8:30 | Kafka y monitoreo | ISR, lag, broker detenido, ventana y métricas (4.6, 4.7 y 4.9) |
+| 8:30–10:00 | Defensa | [Guía de preguntas](defensa.md) y la mejora propuesta |
+
+**El escalado no cabe en el bloque:** el segundo worker tarda unos 6 minutos. Lancen `-Paso saturar` **justo antes de
+empezar a hablar**, para que esté listo al llegar al minuto 6, y ejecuten `-Paso repartir` apenas aparezca. Plan B si
+falla: las capturas
+[15, 16, 17 y 20](../infra/evidencias/consola/README.md).
+
 ## 4. Pruebas con el profesor
+
+### 4.0 Red, seguridad y DNS (consola de AWS)
+
+- **VPC → Route tables:** la pública va a un Internet Gateway, la de aplicación al NAT y la de datos no tiene salida.
+- **VPC → Security groups** (los `examen-*`): cada uno admite solo a su origen y ninguno abre el puerto 22.
+- **EC2 → Load Balancers:** el público es *internet-facing*, el del BFF es *internal*.
+- **DNS:** se usa el nombre propio del ALB. No usamos Route 53 ni nip.io: las IP de un ALB cambian, por eso nip.io no
+  serviría.
 
 ### 4.1 Compra, rechazo y panel (en la app)
 
@@ -143,7 +169,40 @@ curl.exe -i "$(terraform -chdir=infra output -raw api_url)/bff/catalogo"
 curl.exe -i -H "Authorization: Bearer abc.def.ghi" "$(terraform -chdir=infra output -raw api_url)/bff/catalogo"
 ```
 
-### 4.3 Errores, DLQ, duplicado y evento tardío (en `examen-kafka-01`)
+### 4.3 La venta `PENDING` no aparece en el panel
+
+Sin ayuda dura unos 2 segundos. Para verla, detener el procesador de negocio en `examen-manager`:
+
+```bash
+sudo docker service scale examen_ms-negocio=0
+```
+
+Comprar en la app: queda `PENDING` en *Mis compras* y **no** sale en el *Panel*. Después:
+
+```bash
+sudo docker service scale examen_ms-negocio=2
+```
+
+En menos de un minuto pasa a `PROCESSED` y aparece en el panel.
+
+### 4.4 Traza de una venta: de la compra a PostgreSQL
+
+Copiar el **Id de la venta** que muestra la app al comprar. En `examen-kafka-01` (con las funciones de 4.5 pegadas):
+
+```bash
+V=pegar-aqui-el-id
+for t in ventas-raw ventas-validadas ventas-procesadas; do echo "== $t"; leer $t | grep "$V"; done
+```
+
+En `examen-manager` (primero el bloque de 4.8, que define `consulta`):
+
+```bash
+V=pegar-aqui-el-id
+consulta "select status, reason, created_at, processed_at from venta where event_id='$V'"
+consulta "select desde, hacia, fuente, topic, \"partition\", \"offset\" from venta_transicion where event_id='$V' order by id"
+```
+
+### 4.5 Errores, DLQ, duplicado y evento tardío (en `examen-kafka-01`)
 
 Pegar primero:
 
@@ -188,7 +247,7 @@ enviar "$(evento $(nuevo) $(ahora) 1 1000)"; sleep 10; leer ventas-agregadas | g
 
 `sales_count` y `total_clp` no incluyen el duplicado.
 
-### 4.4 Tópicos, réplicas y lag (en `examen-kafka-01`, con `BS` definido)
+### 4.6 Tópicos, réplicas y lag (en `examen-kafka-01`, con `BS` definido)
 
 ```bash
 sudo docker exec kafka kafka-topics --bootstrap-server $BS --describe --topic ventas-raw
@@ -197,7 +256,7 @@ sudo docker exec kafka kafka-consumer-groups --bootstrap-server $BS --describe -
 
 4 particiones, RF 2, `Isr: 1,2`. Un lag de **1** por partición es normal (marca de fin de transacción).
 
-### 4.5 Caída de un broker
+### 4.7 Caída de un broker
 
 1. En `examen-kafka-02`: `sudo docker stop kafka`
 2. En `examen-kafka-01`: repetir el `--describe` → `Isr: 1`.
@@ -207,17 +266,18 @@ sudo docker exec kafka kafka-consumer-groups --bootstrap-server $BS --describe -
 
 **No detengan `examen-kafka-01`:** ahí corre también ZooKeeper (punto único de falla).
 
-### 4.6 Estado en PostgreSQL (en `examen-manager`)
+### 4.8 Estado en PostgreSQL (en `examen-manager`)
 
 ```bash
 R=us-east-1
 EP=$(aws rds describe-db-instances --region $R --db-instance-identifier examen-ventas --query 'DBInstances[0].Endpoint.Address' --output text)
 ARN=$(aws rds describe-db-instances --region $R --db-instance-identifier examen-ventas --query 'DBInstances[0].MasterUserSecret.SecretArn' --output text)
 export PGPASSWORD=$(aws secretsmanager get-secret-value --region $R --secret-id "$ARN" --query SecretString --output text | python3 -c 'import json,sys; print(json.load(sys.stdin)["password"])')
-sudo --preserve-env=PGPASSWORD docker run --rm -e PGPASSWORD postgres:16-alpine psql -h "$EP" -U ventas -d ventas -c "select status, reason, count(*) from venta group by 1,2 order by 1,2"
+consulta() { sudo --preserve-env=PGPASSWORD docker run --rm -e PGPASSWORD postgres:16-alpine psql -h "$EP" -U ventas -d ventas -c "$1"; }
+consulta "select status, reason, count(*) from venta group by 1,2 order by 1,2"
 ```
 
-### 4.7 Métricas y logs
+### 4.9 Métricas y logs
 
 En `examen-monitoreo`:
 
@@ -226,6 +286,29 @@ curl -s localhost:9090/api/v1/query --data-urlencode 'query=sum by (job) (up)'; 
 curl -s localhost:9090/api/v1/query --data-urlencode 'query=sum by (hacia) (ventas_transicion_total)'; echo
 curl -s localhost:9090/api/v1/query --data-urlencode 'query=sum by (motivo) (eventos_ignorados_total)'; echo
 ```
+
+**Latencia** de las ventas procesadas, en segundos (en `examen-manager`, con `consulta` definida). Incluye las que
+esperaron durante las pruebas de caída:
+
+```bash
+consulta "select count(*) as ventas, round((percentile_cont(0.5) within group (order by extract(epoch from processed_at - created_at)))::numeric,2) as mediana_s, round((percentile_cont(0.95) within group (order by extract(epoch from processed_at - created_at)))::numeric,2) as p95_s from venta where status='PROCESSED'"
+```
+
+**Duplicados contados** (en `examen-kafka-01`):
+
+```bash
+leer ventas-raw-dlq | grep -c EVENTO_DUPLICADO
+```
+
+**Logs de rechazos y duplicados** (en `examen-manager`; muestran motivo, clave y offset, el mensaje original está en la
+DLQ):
+
+```bash
+sudo docker service logs examen_ms-validador 2>&1 | grep "venta " | tail -5
+sudo docker service logs examen_ms-negocio 2>&1 | grep "venta " | tail -5
+```
+
+Si ese comando se queda pegado, en Grafana → *Explore* → *Loki*: `{service="examen_ms-validador"} |= "venta "`.
 
 Grafana, desde tu equipo (dejar la terminal abierta; se corta con `Ctrl+C`):
 
@@ -247,6 +330,13 @@ Debe haber **un solo worker**. Dejar el panel en una terminal:
 
 ```powershell
 .\infra\scripts\panel-en-vivo.ps1
+```
+
+Antes y después de que entre el segundo worker, en `examen-manager`:
+
+```bash
+sudo docker node ls
+sudo docker service ps $(sudo docker service ls -q) --filter desired-state=running
 ```
 
 En la consola de AWS, abrir **CloudWatch → Alarms → TargetTracking-examen-workers-AlarmHigh**. En otra terminal:

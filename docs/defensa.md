@@ -11,24 +11,10 @@ comando que las demuestra. Cada respuesta indica qué se puede mostrar:
 
 **Demostración en vivo de la caída de un servidor** (aparte, unos 15 minutos): [COMANDOS.md, sección 5](COMANDOS.md).
 
-## Guion de 10 minutos (estado actual)
+## Guion de 10 minutos
 
-Antes de empezar, desde `services/`: `docker compose -p dsy1107-split up -d` y el perfil `web` según
-[frontend/README.md](../services/frontend/README.md). Tengan abiertas las evidencias como plan B.
-
-| Tiempo | Bloque | Qué mostrar | Estado |
-| --- | --- | --- | --- |
-| 0:00–1:00 | Arquitectura y red | [Diagramas](diagramas/README.md) y [la matriz de seguridad](../infra/security.tf#L16) | Demostrado en AWS |
-| 1:00–2:00 | Identidad y API | Página *Diagnóstico* de la SPA; matriz de tokens contra el BFF en [04-bff-e2e.txt](../services/evidencias/04-bff-e2e.txt) | Login real y compra por API Gateway demostrados |
-| 2:00–3:00 | Carrito | Comprar en `/carrito`; se ve `PENDING` y cambia solo | Demostrable hoy |
-| 3:00–5:00 | Procesamiento separado | Los dos servicios; un producto caro (rechazo) y la DLQ; contrato en [contrato-eventos.md](contrato-eventos.md) | Demostrable hoy |
-| 5:00–6:00 | PostgreSQL y panel | Historial en `/mis-compras`; `/panel` solo muestra `PROCESSED` | Demostrable hoy |
-| 6:00–7:30 | Swarm | [stack-local.txt](../infra/evidencias/stack-local.txt) (un nodo). El worker agregado por ASG **no** se puede mostrar sin AWS | Parcial |
-| 7:30–8:30 | Kafka y monitoreo | [08-caida-broker.txt](../services/evidencias/08-caida-broker.txt): ISR, lag y recuperación | Demostrable hoy |
-| 8:30–10:00 | Preguntas y mejora | Mejora prioritaria: 3 brokers con RF=3 y `min.insync.replicas=2`, sin ZooKeeper (KRaft) | — |
-
-**Desde el despliegue en AWS:** en los bloques de red, Swarm y Kafka usen las capturas 02–09 y 15–17 y
-[aws-caida-broker.txt](../infra/evidencias/aws-caida-broker.txt).
+Está en [COMANDOS.md, guion de la presentación](COMANDOS.md#guion-de-la-presentación-5-a-10-minutos-individual), con el
+comando de cada bloque. Tengan abiertas las [evidencias](../infra/evidencias/consola/README.md) como plan B.
 
 ## Preguntas
 
@@ -65,7 +51,7 @@ El CRUD consulta por el estado persistido; el frontend no lee tópicos y no exis
 [UPDATE condicionado](../services/crud/src/main/java/cl/duoc/ventas/crud/venta/VentaRepository.java#L100)
 y un [trigger](../services/crud/src/main/resources/db/migration/V1__esquema.sql#L80).
 
-### 5. ¿Qué token valida API Gateway y qué claims usa? [BFF demostrable; API Gateway: 401 en AWS, login pendiente]
+### 5. ¿Qué token valida API Gateway y qué claims usa? [Demostrado en AWS]
 
 El **access token** (no el ID token): firma contra el JWKS del tenant, `iss` v2, `aud` = client id de la API, `exp` y
 `scp` (`ventas.crear` para comprar, `ventas.leer` para consultar). El ID token tiene como `aud` la SPA y se rechaza.
@@ -148,8 +134,8 @@ puerto 22 en ningún grupo de seguridad. Desde el computador: AWS CLI + Session 
 ### 15. ¿Qué papel cumple nip.io y cuándo no sirve?
 
 Es DNS que devuelve la IP escrita en el nombre; no enruta ni reemplaza Route 53. No sirve para un ALB porque sus IP
-cambian: se usa el DNS nativo del ALB o un Alias de Route 53. Este proyecto no usa nip.io (usa el DNS del ALB y, para
-HTTPS, el dominio de CloudFront).
+cambian: se usa el DNS nativo del ALB o un Alias de Route 53. Este proyecto no usa nip.io (usa el DNS del ALB; para
+HTTPS no hay dominio propio: el laboratorio no permite CloudFront, así que el login se usa desde `localhost`).
 
 ### 16. Propongan una mejora prioritaria, con fundamento
 
