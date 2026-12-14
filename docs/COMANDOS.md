@@ -12,6 +12,12 @@ pegan en un servidor (ver [cómo entrar](#cómo-entrar-a-un-servidor)).
 - `git status` sin cambios en `services/`: las imágenes se etiquetan con el último commit.
 - Entra ID **no se vuelve a configurar** (apps `ventas-api` y `ventas-spa` en el directorio JDV Pedidos360).
 
+Después de copiar las credenciales (paso 1), este script revisa lo anterior y dice qué falta:
+
+```powershell
+.\infra\scripts\revisar-antes.ps1
+```
+
 ## 1. Credenciales del laboratorio
 
 AWS Academy → **Start Lab** → esperar el círculo verde → **AWS Details** → **AWS CLI: Show** → copiar todo el bloque en
